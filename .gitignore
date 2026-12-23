@@ -1,0 +1,11 @@
+# Saída de compilação (gerada por compilar.ps1; inclui o .exe que o antivírus marca)
+saida/
+
+# Prévia com dados REAIS da rede — não vai para a nuvem. Gere com testes/montar-previa.sh
+testes/previa.html
+
+# Dados de medição ficam em %LOCALAPPDATA%\MapaWifi; por garantia:
+dados/
+lixeira/
+navegador/
+*.bak

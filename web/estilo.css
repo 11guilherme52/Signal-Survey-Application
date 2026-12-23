@@ -1,0 +1,121 @@
+:root {
+  color-scheme: light;
+  --fundo: #f3f5f6; --sup: #ffffff; --texto: #191919; --texto2: #5c6266; --linha: #d9dee1; --grade: #e9edef;
+  --acao: #175c69; --acaoTexto: #ffffff;
+  --s1: #257de0; --s2: #f47230;
+  --bom: #0aac23; --atencao: #fbb315; --serio: #f18a59; --critico: #dc3c3d; --parede: #3b4348;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --fundo: #111314; --sup: #191919; --texto: #efefef; --texto2: #a3a9ac; --linha: #353a3d; --grade: #262a2c;
+    --acao: #7cc4d1; --acaoTexto: #10282d; --s1: #338ced; --s2: #e76624; --parede: #c3cace;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 20px clamp(12px, 2.5vw, 36px) 48px; background: var(--fundo); color: var(--texto); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+h1 { font-size: 22px; line-height: 1.2; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+p { margin: 0; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+header p, .nota, #dica { color: var(--texto2); font-size: 13px; }
+nav { display: flex; gap: 8px; flex-wrap: wrap; }
+button, select, input[type=number], input:not([type]) { font: inherit; font-size: 14px; color: var(--texto); background: var(--sup); border: 1px solid var(--linha); border-radius: 6px; padding: 6px 12px; min-height: 34px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--acao); }
+:focus-visible { outline: 2px solid var(--acao); outline-offset: 2px; }
+button.forte, .seg button[aria-pressed=true] { background: var(--acao); color: var(--acaoTexto); border-color: var(--acao); }
+input[type=number] { width: 72px; padding: 6px 8px; }
+body > section, main > section { background: var(--sup); border: 1px solid var(--linha); border-radius: 8px; padding: 16px; margin-bottom: 16px; min-width: 0; }
+.aviso { border: 1px solid var(--critico); background: var(--sup); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+.aviso.info { border-color: var(--acao); }
+
+.faixa { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px 24px; }
+.faixa div { min-width: 0; }
+.faixa span, .faixa small { display: block; color: var(--texto2); font-size: 13px; }
+.faixa b { display: block; font-size: 22px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 980px) { main { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.barra { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+.cresce { flex: 1; }
+.seg { display: flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+#dica { margin-bottom: 8px; }
+#medindo { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--acao); border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+#palco, .graf { position: relative; }
+#mapa { display: block; width: 100%; border: 1px solid var(--linha); border-radius: 6px; cursor: crosshair; touch-action: manipulation; }
+.graf canvas { display: block; width: 100%; height: 190px; }
+.balao { position: absolute; pointer-events: none; background: var(--texto); color: var(--sup); font-size: 12px; line-height: 1.45; padding: 6px 9px; border-radius: 5px; max-width: 260px; white-space: pre-line; z-index: 5; }
+#legenda, .chave { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--texto2); margin-top: 8px; align-items: center; }
+#legenda i, .chave i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.chave i { margin-right: -10px; } .chave .s1 { background: var(--s1); } .chave .s2 { background: var(--s2); } .chave .per { background: var(--critico); height: 12px; width: 3px; }
+
+#veredito { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--linha); }
+#veredito b { display: block; font-size: 19px; line-height: 1.3; margin-bottom: 4px; text-wrap: balance; }
+#achados { max-height: 660px; overflow: auto; }
+.achado { padding: 10px 0; border-bottom: 1px solid var(--linha); }
+.achado:last-child { border: 0; }
+.achado h3 { font-size: 15px; line-height: 1.35; margin: 2px 0 4px; }
+.achado p { font-size: 14px; color: var(--texto2); }
+.achado p + p { color: var(--texto); margin-top: 6px; }
+.nivel { font-size: 12px; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; }
+.nivel i { width: 10px; height: 10px; border-radius: 50%; background: var(--texto2); }
+.critico i { background: var(--critico); border-radius: 1px; transform: rotate(45deg); } .serio i { background: var(--serio); } .atencao i { background: var(--atencao); }
+
+.rola { overflow-x: auto; margin-top: 10px; }
+.alto { max-height: 260px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; font-weight: 600; color: var(--texto2); white-space: nowrap; }
+th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--linha); vertical-align: middle; }
+td small { color: var(--texto2); display: block; font-size: 12px; }
+.num { white-space: nowrap; }
+.barrinha { display: inline-block; width: 90px; height: 8px; background: var(--grade); border-radius: 4px; margin-right: 8px; overflow: hidden; }
+.barrinha i { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; }
+.sim { display: inline-flex; align-items: center; gap: 6px; }
+.sim button { padding: 0; width: 30px; min-height: 30px; }
+.sim output { min-width: 46px; text-align: center; }
+.chk { display: inline-block; margin-top: 10px; font-size: 14px; }
+.duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 24px; }
+.duas > div { min-width: 0; }
+
+dialog { border: 1px solid var(--linha); border-radius: 10px; background: var(--sup); color: var(--texto); padding: 20px; width: min(520px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+.campo { display: block; margin: 14px 0; } .campo input { display: block; width: 100%; margin-top: 4px; }
+#antRadios { max-height: 260px; overflow: auto; border: 1px solid var(--linha); border-radius: 6px; }
+#antRadios label { display: flex; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--linha); font-size: 14px; }
+#antRadios label:last-child { border: 0; }
+menu { display: flex; gap: 8px; padding: 0; margin: 16px 0 0; }
+
+@media print {
+  body { padding: 0; background: #fff; }
+  nav, .barra, #dica, #medindo, .chk, .sim button { display: none !important; }
+  main { display: block; }
+  #achados, .alto { max-height: none; overflow: visible; }
+  .achado, tr, #palco { break-inside: avoid; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+#legenda i.vazado { background: var(--sup); border: 1.5px solid var(--texto2); border-radius: 50%; width: 10px; height: 10px; box-sizing: border-box; }
+
+.titulo, .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.titulo h1 { margin-right: 8px; }
+#andar { max-width: 340px; font-weight: 600; }
+a { color: var(--acao); font-size: 14px; }
+nav { align-items: center; }
+#boasVindas { display: none; max-width: 640px; }
+#boasVindas p { color: var(--texto2); margin-bottom: 14px; }
+/* Sem nenhum andar aberto, so aparece o convite para criar ou importar. */
+body.vazio .soCheio, body.vazio main, body.vazio > section, body.falhou .soCheio, body.falhou main, body.falhou > section { display: none; }
+body.vazio:not(.falhou) > #boasVindas { display: block; }
+.campo select { display: block; width: 100%; margin-top: 4px; }
+#impModo label { display: block; padding: 3px 0; }
+#listaLocais { max-height: 55vh; overflow: auto; }
+fieldset { border: 1px solid var(--linha); border-radius: 8px; padding: 8px 12px 12px; margin: 12px 0; min-width: 0; }
+legend { font-size: 12px; color: var(--texto2); padding: 0 4px; }
+fieldset .linha { margin-top: 8px; } fieldset input { flex: 1; min-width: 120px; } fieldset .andar { padding-left: 16px; }
+fieldset small { color: var(--texto2); }
+@media print { .titulo button { display: none; } }
+.campo input[type=radio] { display: inline-block; width: auto; margin: 0 6px 0 0; }

@@ -1,0 +1,3 @@
+Mapa Wi-Fi usa a biblioteca Microsoft Edge WebView2 (versão 1.0.3240.44),
+Copyright (C) Microsoft Corporation, distribuída com o aplicativo sem alterações.
+Licença: https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3240.44/License

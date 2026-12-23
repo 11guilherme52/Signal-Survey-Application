@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa Wi-Fi</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div>
+    <div class="titulo"><h1>Mapa Wi-Fi</h1>
+      <select id="andar" class="soCheio" aria-label="Local e andar"></select>
+      <button id="novo" class="soCheio">Novo andar</button>
+      <button id="gerenciar" class="soCheio">Gerenciar</button></div>
+    <p id="status" role="status">Conectando…</p>
+  </div>
+  <nav class="soCheio">
+    <button id="leitura" class="forte">Iniciar leitura</button>
+    <a id="sairDemo" href="/" hidden>Sair da demonstração</a>
+    <button id="exportar">Exportar</button>
+    <button id="importar">Importar</button>
+    <button id="imprimir">Imprimir relatório</button>
+    <input type="file" id="arqProjeto" accept=".json" hidden>
+  </nav>
+</header>
+<div id="aviso" class="aviso" hidden></div>
+
+<section id="boasVindas">
+  <h2>Comece por um local</h2>
+  <p>Cada local pode ter vários andares, e cada andar guarda o próprio mapa, antenas e pontos. Depois de criar, use "Carregar planta" para colocar a imagem do andar.</p>
+  <div class="linha"><button id="bvNovo" class="forte">Criar local</button> <button id="bvImportar">Importar mapa</button> <a href="/?demo=1">Ver demonstração</a></div>
+</section>
+
+<section class="faixa" aria-label="Agora">
+  <div><span>Antena conectada</span><b id="mAntena">–</b><small id="mAntenaSub"></small></div>
+  <div><span>Sinal</span><b id="mSinal">–</b><small id="mSinalSub"></small></div>
+  <div><span>Roteador</span><b id="mGw">–</b><small id="mGwSub"></small></div>
+  <div><span>Internet</span><b id="mNet">–</b><small id="mNetSub"></small></div>
+  <div><span>Trocas de antena, 10 min</span><b id="mTrocas">–</b><small id="mTrocasSub"></small></div>
+</section>
+
+<main>
+  <section id="secMapa">
+    <div class="barra">
+      <div class="seg" id="ferramentas" role="group" aria-label="Ferramenta">
+        <button data-f="medir" aria-pressed="true">Medir</button>
+        <button data-f="antena" aria-pressed="false">Antena</button>
+        <button data-f="parede" aria-pressed="false">Parede</button>
+        <button data-f="apagar" aria-pressed="false">Apagar</button>
+      </div>
+      <label>Mostrar <select id="camada"></select></label>
+      <span class="cresce"></span>
+      <label>Largura <input type="number" id="largura" min="3" max="300" step="1"> m</label>
+      <button id="planta">Carregar planta</button>
+      <input type="file" id="arqPlanta" accept="image/*" hidden>
+    </div>
+    <p id="dica"></p>
+    <div id="medindo" hidden>
+      <div><b id="medNome"></b> <span id="medInfo"></span></div>
+      <button id="medFim" class="forte">Concluir ponto</button>
+    </div>
+    <div id="palco"><canvas id="mapa" tabindex="0" aria-label="Planta do piso com as medições"></canvas><div id="dicaMapa" class="balao" hidden></div></div>
+    <div id="legenda"></div>
+  </section>
+
+  <section id="secDiag">
+    <h2>Diagnóstico</h2>
+    <div id="veredito"></div>
+    <div id="achados"></div>
+  </section>
+</main>
+
+<section>
+  <h2>Antenas ouvidas agora</h2>
+  <p class="nota">Potência: valor anunciado pela própria antena; com ≈, estimado pelo sinal medido embaixo dela (margem de 6 dB). "Simular" aplica uma mudança de potência ao mapa e ao diagnóstico, sem alterar a antena.</p>
+  <div class="rola"><table id="tabAntenas"></table></div>
+  <label class="chk"><input type="checkbox" id="verFora"> Mostrar redes de terceiros</label>
+</section>
+
+<section class="duas">
+  <div>
+    <h2>Sinal da conexão, últimos 5 min</h2>
+    <div class="graf"><canvas id="gSinal"></canvas><div class="balao" hidden></div></div>
+  </div>
+  <div>
+    <h2>Latência, últimos 5 min</h2>
+    <div class="graf"><canvas id="gLat"></canvas><div class="balao" hidden></div></div>
+    <p class="chave"><i class="s1"></i>Roteador <i class="s2"></i>Internet <i class="per"></i>Pacote perdido</p>
+  </div>
+</section>
+
+<section class="duas">
+  <div>
+    <h2>Plano de canais sugerido</h2>
+    <div class="rola"><table id="tabPlano"></table></div>
+  </div>
+  <div>
+    <h2>Trocas e quedas</h2>
+    <div class="rola alto"><table id="tabEventos"></table></div>
+  </div>
+</section>
+
+<dialog id="dlgAntena">
+  <form method="dialog">
+    <h2>Antena</h2>
+    <p>Fique embaixo da antena: os rádios mais fortes nesse lugar são os dela. Confira os marcados.</p>
+    <label class="campo">Nome <input id="antNome" required maxlength="40" autocomplete="off"></label>
+    <div id="antRadios"></div>
+    <menu>
+      <button value="remover" id="antRemover" formnovalidate>Remover</button>
+      <span class="cresce"></span>
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button value="ok" class="forte">Salvar</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="dlgNovo">
+  <form method="dialog" id="frmNovo">
+    <h2 id="novoTitulo">Novo andar</h2>
+    <p id="impResumo"></p>
+    <div id="impModo" class="campo">
+      <label><input type="radio" name="modo" value="novo" checked> Criar um andar novo com este mapa</label>
+      <label><input type="radio" name="modo" value="somar"> Somar pontos ao andar aberto (mesma planta, medida em outro notebook)</label>
+    </div>
+    <div id="novoCampos">
+      <label class="campo" id="campoLocal">Local <select id="novoLocal"></select></label>
+      <label class="campo" id="campoNomeLocal">Nome do local <input id="novoNomeLocal" maxlength="60" autocomplete="off"></label>
+      <label class="campo">Nome do andar <input id="novoNome" maxlength="60" autocomplete="off"></label>
+    </div>
+    <menu>
+      <span class="cresce"></span>
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button value="ok" id="novoOk" class="forte">Criar</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="dlgLocais">
+  <form method="dialog">
+    <h2>Locais e andares</h2>
+    <p>Para renomear, altere o texto e saia do campo.</p>
+    <div id="listaLocais"></div>
+    <menu><span class="cresce"></span><button value="ok" class="forte">Fechar</button></menu>
+  </form>
+</dialog>
+
+<script src="diagnostico.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
