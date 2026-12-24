@@ -119,3 +119,18 @@ fieldset .linha { margin-top: 8px; } fieldset input { flex: 1; min-width: 120px;
 fieldset small { color: var(--texto2); }
 @media print { .titulo button { display: none; } }
 .campo input[type=radio] { display: inline-block; width: auto; margin: 0 6px 0 0; }
+
+/* Quadro */
+button:disabled { opacity: .45; cursor: default; }
+button:disabled:hover { border-color: var(--linha); }
+#zoom { min-width: 62px; font-variant-numeric: tabular-nums; }
+#painel { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; border: 1px solid var(--linha); border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; min-height: 52px; font-size: 14px; }
+#painel small { color: var(--texto2); }
+#painel #pAltura { width: 104px; }
+#mapa.mover { cursor: default; } #mapa.sobre { cursor: grab; } #mapa.puxando { cursor: grabbing; }
+#mapa.mover, #mapa.sala { touch-action: none; }
+.escolhas { display: grid; gap: 8px; margin-top: 14px; }
+.escolhas button { text-align: left; padding: 10px 14px; }
+.escolhas b, .escolhas small { display: block; }
+.escolhas small { color: var(--texto2); font-size: 13px; }
+@media print { #painel { display: none !important; } }

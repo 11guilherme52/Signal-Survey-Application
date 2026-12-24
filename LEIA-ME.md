@@ -1,6 +1,10 @@
-# Mapa Wi-Fi para desktop: etapa 1
+# Mapa Wi-Fi para desktop: etapas 1 e 2
 
-## Situação em 16/12/2026
+## Situação em 23/12/2026
+
+Etapa 2 (Quadro) programada e testada no navegador, com servidor simulado (`testes/quadro.py`). Falta conferir dentro do `MapaWifi.exe`, que segue parado no bloqueio do antivírus, e redesenhar o piso real da faculdade.
+
+A tabela abaixo é da etapa 1, sem mudança desde 16/12.
 
 | Parte | Situação |
 |---|---|
@@ -25,8 +29,19 @@ Próximo passo: o TI confirmar o bloqueio e autorizar o programa. Não recompila
 - Só desktop: sem site e sem navegador. A janela não abre porta de rede nem acessa a internet. Com a leitura ligada, há um teste de ping até `1.1.1.1`, como no programa antigo.
 - `libs\` tem a biblioteca WebView2 1.0.3240.44, assinada pela Microsoft, copiada do suplemento do Teams deste computador. Antes de distribuir, trocar pelo pacote oficial (nuget.org, Microsoft.Web.WebView2).
 
+## Quadro (etapa 2)
+
+- **Mover:** arrasta antenas, pontos, paredes e salas. Cantos de parede encostados andam juntos. Clicar seleciona e abre as propriedades.
+- **Antena arrastada:** o aplicativo pergunta se é correção do desenho ou mudança física. A mudança física grava `movidaEm` na antena, e ficam desatualizados os pontos medidos antes que ouviam essa antena ou estão a até 15 m do lugar novo.
+- **Paredes:** `material` e `altura` (opcionais; sem altura = até o teto). A perda por material é típica, não medida (tabela `MATERIAIS` em `diagnostico.js`). Parede baixa só conta se cortar a linha entre a antena (2,8 m) e o notebook (1 m).
+- **Salas:** `salas: [{ id, nome, pts }]`. O diagnóstico cita a sala de cada ponto.
+- **Desfazer/refazer:** até 100 passos por andar aberto. Nunca apaga ponto medido depois da edição.
+- O formato do mapa continua `v: 1`: mapas da etapa 1 abrem sem conversão.
+- Corrigido: Enter no nome da antena acionava "Remover", e ao criar andar acionava "Cancelar".
+
 ## Testes
 
+- `python testes/quadro.py [pasta de capturas]` testa o Quadro na tela real (precisa de `pip install playwright` e `playwright install chromium`).
 - `testes\dados.ps1 -Mapa <mapa.json> -Pasta <pasta vazia>` testa a gravação.
 - `testes\montar.sh` monta `tela.html`. Antes, crie `mapa-teste.js` com `window.MAPA_TESTE = <conteúdo do mapa>;`.
 - `MapaWifi.exe --dados PASTA --gravacao leituras.json` toca leituras gravadas, sem usar a placa.

@@ -8,12 +8,16 @@
   const novoId = () => Math.random().toString(36).slice(2, 10);
   const dbm = v => Math.round(v) + ' dBm';
 
-  const VAZIO = { v: 1, larguraM: 25, proporcao: 0.56, planta: null, paredes: [], antenas: [], pontos: [], ssids: [], simular: {} };
-  const novoMapa = p => ({ ...VAZIO, paredes: [], antenas: [], pontos: [], ssids: [], simular: {}, ...(p || {}) });
+  const VAZIO = { v: 1, larguraM: 25, proporcao: 0.56, planta: null, paredes: [], salas: [], antenas: [], pontos: [], ssids: [], simular: {} };
+  const novoMapa = p => ({ ...VAZIO, paredes: [], antenas: [], pontos: [], ssids: [], simular: {}, ...(p || {}), salas: (p && p.salas) || [] });
   // I: lista de locais e andares. andarId: andar aberto. P: mapa desse andar, e so dele.
   let I = { aberto: null, locais: [] }, andarId = null, P = novoMapa(), maquina = {}, imagem = null;
   let amostras = [], eventos = [], historico = [], desde = 0, seq = -1, scans = [], vivos = [], conexao = null, relogio = 0, leitura = 'desligada';
   let ferramenta = 'medir', camada = '5', medicao = null, paredeIni = null, mouse = null, resultado = null, falhas = 0;
+  // Quadro. selecao: { tipo, o }. arrasto: o que o mouse esta movendo. previa: antena solta, esperando a resposta do usuario.
+  let selecao = null, arrasto = null, previa = null, salaPts = [], espaco = false, ignorarClique = false;
+  let vista = { z: 1, x: 0, y: 0 }, feitos = [], desfeitos = [];
+  const novaParede = { material: '', altura: null };
 
   // ---------- dados ----------
   const enviar = (url, corpo) => fetch(url, { method: 'POST', headers: { 'X-Mapa-Wifi': '1', 'Content-Type': 'application/json' }, body: corpo })
@@ -123,9 +127,11 @@
     if (medicao && medicao.scans.length) { const p = pontoDaMedicao(); l.push({ ...p, radios: preparar(p.radios) }); }
     return l;
   }
+  const salaDe = p => p.x == null ? null : [...P.salas].reverse().find(s => D.dentro(p, s.pts)) || null;
+  const comSala = p => { const s = salaDe(p); return s ? `${p.nome} (${s.nome})` : p.nome; };
   function analisar() {
     const quando = t => new Date(t).toLocaleString('pt-BR', { ...(relogio - t > 432e5 ? { day: '2-digit', month: '2-digit' } : {}), hour: '2-digit', minute: '2-digit' });
-    const todos = locais(), antigos = todos.filter(p => p.antigo), ls = todos.filter(p => !p.antigo).map(p => ({ ...p, nome: `${p.nome}, ${quando(p.t)}` }));
+    const todos = locais(), antigos = todos.filter(p => p.antigo).map(p => ({ ...p, nome: comSala(p) })), ls = todos.filter(p => !p.antigo).map(p => ({ ...p, nome: `${comSala(p)}, ${quando(p.t)}` }));
     if (vivos.length) ls.push({ nome: 'Aqui, agora', aoVivo: true, maquina, radios: preparar(vivos), x: medicao ? medicao.x : null, y: medicao ? medicao.y : null });
     resultado = D.diagnosticar({ locais: ls, antigos, antenas: P.antenas, paredes: P.paredes, conexao, amostras: leitura === "desligada" ? [] : amostras, eventos, historico, maquina, agora: relogio, nome: nomeRadio, desligada: leitura === "desligada" });
   }
@@ -198,41 +204,78 @@
     if (!pts.length) return;
     const passo = 6, W = Math.ceil(w / passo), H = Math.ceil(h / passo), img = new ImageData(W, H), fx = faixas().map(f => [f[0], rgb(cor(f[1]))]), alcance = 6;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-      const x = (i + .5) * passo / esc_, y = (j + .5) * passo / esc_;
+      const x = (i + .5) * passo / esc_ + vista.x, y = (j + .5) * passo / esc_ + vista.y; // so a parte visivel
       let s = 0, t = 0, perto = 1e9;
       for (const p of pts) { const d2 = (p.x - x) ** 2 + (p.y - y) ** 2 + .05, k = 1 / d2; s += k * p.v; t += k; perto = Math.min(perto, d2); }
       const c = fx.find(f => s / t >= f[0])[1], o = (j * W + i) * 4, semDado = velhos.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 + .05 < perto), f = semDado ? 1 : Math.sqrt(perto) / alcance;
       img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = f >= 1 ? 0 : 130 * Math.min(1, (1 - f) * 2);
     }
     const t = document.createElement('canvas'); t.width = W; t.height = H; t.getContext('2d').putImageData(img, 0, 0);
-    cx.imageSmoothingEnabled = true; cx.drawImage(t, 0, 0, W * passo, H * passo);
+    cx.imageSmoothingEnabled = true; cx.drawImage(t, vista.x * esc_, vista.y * esc_, W * passo, H * passo);
   }
   function texto(t, x, y, al) {
     cx.textAlign = al || 'center'; cx.textBaseline = 'middle'; cx.lineWidth = 4; cx.lineJoin = 'round';
     cx.strokeStyle = cor('--sup'); cx.strokeText(t, x, y); cx.fillStyle = cor('--texto'); cx.fillText(t, x, y);
   }
+  const tracado = pts => { cx.beginPath(); pts.forEach((q, i) => i ? cx.lineTo(q.x * esc_, q.y * esc_) : cx.moveTo(q.x * esc_, q.y * esc_)); };
+  const alca = q => { cx.beginPath(); cx.rect(q.x * esc_ - 5, q.y * esc_ - 5, 10, 10); cx.fillStyle = cor('--sup'); cx.fill(); cx.lineWidth = 2; cx.strokeStyle = cor('--acao'); cx.stroke(); };
+  const metros = m => m.toFixed(1).replace('.', ',') + ' m';
+  const pontasDe = w => [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }];
+  const comprimento = w => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+  const retangulo = (a, b) => [{ x: a.x, y: a.y }, { x: b.x, y: a.y }, { x: b.x, y: b.y }, { x: a.x, y: b.y }];
+  const ESPESSURA = { drywall: 3, vidro: 3, madeira: 4, tijolo: 5, concreto: 7, metal: 7 };
+  function pintarParede(w, sel) {
+    const [a, b] = pontasDe(w);
+    cx.save(); cx.lineCap = 'round';
+    if (sel) { cx.strokeStyle = cor('--acao'); cx.globalAlpha = .35; cx.lineWidth = 14; tracado([a, b]); cx.stroke(); }
+    cx.globalAlpha = w.altura != null ? .55 : 1; // meia parede fica mais clara
+    cx.strokeStyle = cor('--parede'); cx.lineWidth = D.material(w) ? ESPESSURA[w.material] : 4;
+    if (w.material === 'vidro') cx.setLineDash([9, 6]);
+    tracado([a, b]); cx.stroke(); cx.restore();
+  }
+  function pintarSala(s, sel) {
+    cx.save(); tracado(s.pts); cx.closePath();
+    if (sel) { cx.fillStyle = cor('--acao'); cx.globalAlpha = .14; cx.fill(); cx.globalAlpha = 1; }
+    cx.strokeStyle = cor(sel ? '--acao' : '--texto2'); cx.lineWidth = sel ? 2 : 1; cx.setLineDash([2, 4]); cx.stroke(); cx.restore();
+  }
   function pintarMapa() {
     const w = cv.clientWidth, h = Math.round(w * P.proporcao), dpr = devicePixelRatio || 1;
+    if (!w) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0); esc_ = w / P.larguraM;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); esc_ = w / P.larguraM * vista.z; prenderVista();
+    const W = w * vista.z, H = h * vista.z, ox = vista.x * esc_, oy = vista.y * esc_;
+    $('#zoom').textContent = Math.round(vista.z * 100) + '%';
     cx.fillStyle = cor('--sup'); cx.fillRect(0, 0, w, h);
-    if (imagem) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(imagem, 0, 0, w, h); }
+    cx.translate(-ox, -oy); // daqui em diante, coordenada = metros * esc_
+    if (imagem) { cx.fillStyle = '#fff'; cx.fillRect(ox, oy, w, h); cx.drawImage(imagem, 0, 0, W, H); }
     else {
       cx.strokeStyle = cor('--grade'); cx.lineWidth = 1; cx.beginPath();
-      const g = P.larguraM > 80 ? 5 : 1;
-      for (let m = g; m < P.larguraM; m += g) { const x = Math.round(m * esc_) + .5; cx.moveTo(x, 0); cx.lineTo(x, h); }
-      for (let m = g; m * esc_ < h; m += g) { const y = Math.round(m * esc_) + .5; cx.moveTo(0, y); cx.lineTo(w, y); }
+      const g = P.larguraM / vista.z > 80 ? 5 : 1;
+      for (let m = Math.max(g, Math.floor(vista.x / g) * g); m < P.larguraM && m * esc_ < ox + w; m += g) { const x = Math.round(m * esc_) + .5; cx.moveTo(x, oy); cx.lineTo(x, oy + h); }
+      for (let m = Math.max(g, Math.floor(vista.y / g) * g); m * esc_ < Math.min(H, oy + h); m += g) { const y = Math.round(m * esc_) + .5; cx.moveTo(ox, y); cx.lineTo(ox + w, y); }
       cx.stroke();
     }
-    const pts = locais().map(p => ({ ...p, v: valor(p) })).filter(p => p.v != null);
+    const pts = locais().map(p => ({ ...p, v: valor(p) })).filter(p => p.v != null), sel = selecao && selecao.o;
     pintarCalor(pts.filter(p => !p.antigo), pts.filter(p => p.antigo), w, h); // sem cor onde o ponto mais perto e antigo
-    cx.lineCap = 'round'; cx.strokeStyle = cor('--parede'); cx.lineWidth = 4;
-    const linha = p => { cx.beginPath(); cx.moveTo(p.x1 * esc_, p.y1 * esc_); cx.lineTo(p.x2 * esc_, p.y2 * esc_); cx.stroke(); };
-    P.paredes.forEach(linha);
-    if (paredeIni && mouse) { cx.setLineDash([6, 6]); linha({ x1: paredeIni.x, y1: paredeIni.y, x2: mouse.x, y2: mouse.y }); cx.setLineDash([]); }
+    P.salas.forEach(s => pintarSala(s, s === sel));
+    P.paredes.forEach(p => pintarParede(p, p === sel));
     cx.font = '600 12px "Segoe UI", sans-serif';
+    for (const s of P.salas) texto(s.nome, s.pts.reduce((a, q) => a + q.x, 0) / s.pts.length * esc_, Math.min(...s.pts.map(q => q.y)) * esc_ + 14);
+    // O que esta sendo desenhado agora
+    if (paredeIni && mouse) {
+      const n = { x1: paredeIni.x, y1: paredeIni.y, x2: mouse.x, y2: mouse.y };
+      cx.strokeStyle = cor('--parede'); cx.lineWidth = 4; cx.setLineDash([6, 6]); tracado(pontasDe(n)); cx.stroke(); cx.setLineDash([]);
+      if (comprimento(n) > .2) texto(metros(comprimento(n)), (n.x1 + n.x2) / 2 * esc_, (n.y1 + n.y2) / 2 * esc_ - 14);
+    }
+    const rasc = arrasto && arrasto.tipo === 'novaSala' && arrasto.moveu ? retangulo(arrasto.ini, arrasto.fim) : salaPts.length ? salaPts.concat(mouse ? [mouse] : []) : null;
+    if (rasc) {
+      cx.strokeStyle = cor('--acao'); cx.lineWidth = 2; cx.setLineDash([6, 6]); tracado(rasc); if (!salaPts.length) cx.closePath(); cx.stroke(); cx.setLineDash([]);
+      salaPts.forEach(alca);
+      if (!salaPts.length) texto(`${metros(Math.abs(rasc[1].x - rasc[0].x))} × ${metros(Math.abs(rasc[2].y - rasc[1].y))}`, (rasc[0].x + rasc[1].x) / 2 * esc_, (rasc[0].y + rasc[2].y) / 2 * esc_);
+    }
     for (const p of pts) {
       const x = p.x * esc_, y = p.y * esc_;
+      if (sel && selecao.tipo === 'ponto' && sel.id === p.id) { cx.beginPath(); cx.arc(x, y, 11, 0, 7); cx.lineWidth = 3; cx.strokeStyle = cor('--acao'); cx.stroke(); }
       if (p.antigo) { // vazado e sem valor: nao descreve mais a rede
         cx.beginPath(); cx.arc(x, y, 4.5, 0, 7); cx.fillStyle = cor('--sup'); cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = cor('--texto2'); cx.stroke();
         continue;
@@ -241,19 +284,26 @@
       texto(camada === 'folga' ? (p.v >= 40 ? 'livre' : Math.round(p.v) + ' dB') : Math.round(p.v), x, y - 15);
     }
     for (const a of P.antenas) {
-      const x = a.x * esc_, y = a.y * esc_;
+      const q = previa && previa.a === a ? previa : a, x = q.x * esc_, y = q.y * esc_;
+      if (q !== a) { // de onde saiu
+        cx.strokeStyle = cor('--acao'); cx.lineWidth = 2; cx.setLineDash([4, 4]); tracado([a, q]); cx.stroke(); cx.strokeRect(a.x * esc_ - 11, a.y * esc_ - 11, 22, 22); cx.setLineDash([]);
+        texto(metros(Math.hypot(q.x - a.x, q.y - a.y)), (a.x + q.x) / 2 * esc_, (a.y + q.y) / 2 * esc_ - 14);
+      }
+      if (a === sel) { cx.strokeStyle = cor('--acao'); cx.lineWidth = 2; cx.beginPath(); cx.roundRect(x - 16, y - 16, 32, 32, 8); cx.stroke(); }
       cx.fillStyle = cor('--acao'); cx.strokeStyle = cor('--sup'); cx.lineWidth = 2;
       cx.beginPath(); cx.roundRect(x - 11, y - 11, 22, 22, 5); cx.fill(); cx.stroke();
-      cx.strokeStyle = cor('--acaoTexto'); cx.lineWidth = 1.8;
+      cx.strokeStyle = cor('--acaoTexto'); cx.lineWidth = 1.8; cx.lineCap = 'round';
       for (const r of [4, 8]) { cx.beginPath(); cx.arc(x, y + 5, r, -Math.PI * .78, -Math.PI * .22); cx.stroke(); }
       cx.beginPath(); cx.arc(x, y + 5, 1.6, 0, 7); cx.fillStyle = cor('--acaoTexto'); cx.fill();
       texto(a.nome, x, y + 21);
     }
+    if (sel && selecao.tipo === 'parede') pontasDe(sel).forEach(alca);
+    if (sel && selecao.tipo === 'sala') sel.pts.forEach(alca);
     if (medicao) {
       const x = medicao.x * esc_, y = medicao.y * esc_;
       cx.strokeStyle = cor('--acao'); cx.lineWidth = 3; cx.beginPath(); cx.arc(x, y, 12, 0, 7); cx.stroke();
     }
-    if (!P.pontos.length && !medicao && !P.antenas.length && !imagem) { cx.font = '14px "Segoe UI", sans-serif'; texto('Carregue a planta ou desenhe as paredes.', w / 2, h / 2 - 12); texto('Depois clique onde você está para medir.', w / 2, h / 2 + 12); }
+    if (![P.pontos, P.antenas, P.paredes, P.salas].some(l => l.length) && !medicao && !imagem && !paredeIni && !rasc) { cx.font = '14px "Segoe UI", sans-serif'; texto('Carregue a planta ou desenhe as paredes.', W / 2, H / 2 - 12); texto('Depois clique onde você está para medir.', W / 2, H / 2 + 12); }
   }
   function pintarLegenda() {
     const naTela = locais().filter(p => P.pontos.some(q => q.id === p.id)), velhos = naTela.filter(p => p.antigo).length;
@@ -269,13 +319,16 @@
   const DICAS = {
     medir: 'Vá até o lugar, clique nele no mapa e fique parado uns 15 segundos. Ao clicar no próximo ponto, o anterior é salvo.',
     antena: 'Fique embaixo da antena e clique na posição dela. Clique em uma antena já marcada para editar.',
-    parede: 'Clique no começo e no fim da parede. Esc cancela.', apagar: 'Clique em um ponto, antena ou parede para remover.'
+    mover: 'Arraste antenas, pontos, paredes e salas. Clique para selecionar e editar; Delete remove. Arraste o fundo para andar pelo mapa e use Ctrl + roda para o zoom.',
+    parede: 'Clique no começo e no fim da parede. Ela gruda nas pontas das outras. Esc cancela.',
+    sala: 'Arraste para uma sala retangular, ou clique canto a canto e termine no primeiro canto. Esc cancela.',
+    apagar: 'Clique em um ponto, antena, parede ou sala para remover. Desfazer traz de volta.'
   };
   function pintarMedicao() {
     $('#medindo').hidden = !medicao;
     if (!medicao) return;
     const n = medicao.scans.length, m = n && D.melhor(preparar(juntar(medicao.scans)), '5');
-    $('#medNome').textContent = medicao.nome + ':';
+    $('#medNome').textContent = comSala(medicao) + ':';
     $('#medInfo').textContent = n ? `${n} leitura(s)${m ? `, 5 GHz em ${dbm(m.rssi)}` : ''}. ${n >= 3 ? 'Pronto, pode ir ao próximo ponto.' : 'Fique parado…'}` : 'medindo, fique parado…';
     $('#medFim').textContent = n ? 'Concluir ponto' : 'Cancelar';
   }
@@ -317,7 +370,7 @@
   // ---------- ciclo ----------
   function pintarTudo() {
     if (!relogio || !andarId) return;
-    analisar(); pintarDiag(); pintarFaixa(); pintarTabelas(); pintarCamadas(); pintarMapa(); pintarLegenda(); pintarMedicao(); pintarGraficos();
+    analisar(); pintarDiag(); pintarFaixa(); pintarTabelas(); pintarCamadas(); pintarMapa(); pintarLegenda(); pintarMedicao(); pintarPainel(); pintarGraficos();
     const bl = $("#leitura"); bl.textContent = leitura === "ligada" ? "Parar leitura" : "Iniciar leitura"; bl.className = leitura === "ligada" ? "" : "forte"; bl.hidden = !!DEMO || leitura === "gravacao";
   }
   async function ciclo() {
@@ -328,41 +381,269 @@
     setTimeout(ciclo, 1000);
   }
 
+  // ---------- desfazer ----------
+  // Cada edicao guarda o desenho antes e depois. Medicao nao e edicao: desfazer nunca apaga um ponto medido.
+  const foto = o => ({ larguraM: o.larguraM, proporcao: o.proporcao, planta: o.planta, paredes: o.paredes.map(w => ({ ...w })), antenas: o.antenas.map(a => ({ ...a, radios: [...a.radios] })),
+    salas: o.salas.map(s => ({ ...s, pts: s.pts.map(q => ({ ...q })) })), pontos: o.pontos.map(p => ({ ...p })) });
+  function registrar(antes) {
+    feitos.push({ antes, depois: foto(P) }); feitos = feitos.slice(-100); desfeitos = [];
+    salvar(); pintarTudo();
+  }
+  function editar(f) { const antes = foto(P); f(); registrar(antes); }
+  function escalar(k) { // a largura mudou: mantem tudo no mesmo lugar do desenho
+    for (const o of [...P.pontos, ...P.antenas, ...P.salas.flatMap(s => s.pts), ...(medicao ? [medicao] : [])]) { o.x *= k; o.y *= k; }
+    for (const w of P.paredes) for (const c of ['x1', 'y1', 'x2', 'y2']) w[c] *= k;
+    vista.x *= k; vista.y *= k;
+  }
+  function aplicar(para, de) {
+    const ids = new Set(de.pontos.map(p => p.id)), k = para.larguraM / P.larguraM, plantaMudou = para.planta !== P.planta;
+    if (k !== 1) escalar(k);
+    const medidosDepois = P.pontos.filter(p => !ids.has(p.id));
+    Object.assign(P, foto(para)); P.pontos.push(...medidosDepois);
+    if (plantaMudou) usarImagem(P.planta);
+    $('#largura').value = P.larguraM; selecao = null;
+    salvar(); pintarTudo();
+  }
+  function voltar(sentido) {
+    if (cancelarDesenho()) { pintarTudo(); return; }
+    const e = (sentido < 0 ? feitos : desfeitos).pop(); if (!e) return;
+    (sentido < 0 ? desfeitos : feitos).push(e);
+    if (sentido < 0) aplicar(e.antes, e.depois); else aplicar(e.depois, e.antes);
+  }
+  $('#desfazer').addEventListener('click', () => voltar(-1)); $('#refazer').addEventListener('click', () => voltar(1));
+
+  // ---------- zoom ----------
+  function prenderVista() {
+    const f = 1 - 1 / vista.z, lim = (v, m) => Math.max(0, Math.min(m, v));
+    vista.x = lim(vista.x, P.larguraM * f); vista.y = lim(vista.y, P.larguraM * P.proporcao * f);
+  }
+  function zoomar(z, px = cv.clientWidth / 2, py = cv.clientHeight / 2) { // o lugar sob o mouse fica parado
+    const x = px / esc_ + vista.x, y = py / esc_ + vista.y;
+    vista.z = Math.max(1, Math.min(8, z)); esc_ = cv.clientWidth / P.larguraM * vista.z;
+    vista.x = x - px / esc_; vista.y = y - py / esc_; $('#dicaMapa').hidden = true; pintarMapa();
+  }
+  $('#zMais').addEventListener('click', () => zoomar(vista.z * 1.5)); $('#zMenos').addEventListener('click', () => zoomar(vista.z / 1.5)); $('#zoom').addEventListener('click', () => zoomar(1));
+  cv.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomar(vista.z * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * .003), e.offsetX, e.offsetY); }, { passive: false });
+  let vistaTela = null; // o relatorio impresso sempre mostra o andar inteiro
+  addEventListener('beforeprint', () => { vistaTela = { ...vista }; vista = { z: 1, x: 0, y: 0 }; pintarMapa(); });
+  addEventListener('afterprint', () => { if (vistaTela) vista = vistaTela; vistaTela = null; pintarMapa(); });
+
   // ---------- interacao ----------
-  const pos = e => ({ x: e.offsetX / esc_, y: e.offsetY / esc_ });
+  const noMapa = q => ({ x: Math.max(0, Math.min(P.larguraM, q.x)), y: Math.max(0, Math.min(P.larguraM * P.proporcao, q.y)) });
+  const pos = e => noMapa({ x: e.offsetX / esc_ + vista.x, y: e.offsetY / esc_ + vista.y });
   const perto = (l, p, px) => l.map(o => [o, Math.hypot(o.x - p.x, o.y - p.y) * esc_]).filter(x => x[1] <= px).sort((a, b) => a[1] - b[1]).map(x => x[0])[0];
   const distParede = (p, w) => { const dx = w.x2 - w.x1, dy = w.y2 - w.y1, t = Math.max(0, Math.min(1, ((p.x - w.x1) * dx + (p.y - w.y1) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.x - w.x1 - t * dx, p.y - w.y1 - t * dy) * esc_; };
+  const paredePerto = p => P.paredes.map(w => [w, distParede(p, w)]).filter(x => x[1] <= 8).sort((a, b) => a[1] - b[1]).map(x => x[0])[0];
   function reto(a, b) { // alinha paredes quase retas
     const r = { ...b }; if (Math.abs(b.x - a.x) * esc_ < 10) r.x = a.x; if (Math.abs(b.y - a.y) * esc_ < 10) r.y = a.y; return r;
   }
+  // Gruda na ponta de outra parede ou no canto de uma sala; senao, alinha com o ponto de partida.
+  function encaixar(p, de, fora = []) {
+    const q = perto([...P.paredes.flatMap(w => pontasDe(w).map((c, k) => ({ ...c, w, k: k + 1 }))), ...P.salas.flatMap(s => s.pts)].filter(c => !fora.some(f => f === c || (f.w && f.w === c.w && f.k === c.k))), p, 10);
+    return q ? { x: q.x, y: q.y } : de ? reto(de, p) : p;
+  }
+
+  // O que esta sob o mouse na ferramenta Mover. As alcas do item selecionado tem prioridade.
+  function acertar(p) {
+    if (selecao && selecao.tipo === 'parede') { const q = perto(pontasDe(selecao.o).map((c, i) => ({ ...c, k: i + 1 })), p, 10); if (q) return { ...selecao, ponta: q.k }; }
+    if (selecao && selecao.tipo === 'sala') { const q = perto(selecao.o.pts, p, 10); if (q) return { ...selecao, canto: q }; }
+    const visiveis = new Set(locais().map(q => q.id)), a = perto(P.antenas, p, 18); if (a) return { tipo: 'antena', o: a };
+    const m = perto(P.pontos.filter(q => visiveis.has(q.id)), p, 14); if (m) return { tipo: 'ponto', o: m };
+    const w = paredePerto(p); if (w) return { tipo: 'parede', o: w };
+    const s = salaDe(p); return s ? { tipo: 'sala', o: s } : null;
+  }
+  // Devolve a funcao que aplica o deslocamento d (metros) ao item, sempre a partir da posicao original.
+  function movedor(h) {
+    const o = h.o;
+    if (h.tipo === 'antena') { const x = o.x, y = o.y; return d => { previa = { a: o, ...noMapa({ x: x + d.x, y: y + d.y }) }; }; } // so muda de fato depois da resposta
+    if (h.tipo === 'ponto') { const x = o.x, y = o.y; return d => Object.assign(o, noMapa({ x: x + d.x, y: y + d.y })); }
+    if (h.ponta) { // cantos encostados andam juntos
+      const c = pontasDe(o)[h.ponta - 1], outra = pontasDe(o)[2 - h.ponta];
+      const juntas = P.paredes.flatMap(w => pontasDe(w).map((q, i) => ({ w, k: i + 1, q }))).filter(j => Math.hypot(j.q.x - c.x, j.q.y - c.y) < .01);
+      const fora = juntas.flatMap(j => [j, { w: j.w, k: 3 - j.k }]); // nem na outra ponta da mesma parede
+      return d => { const q = d.x || d.y ? encaixar(noMapa({ x: c.x + d.x, y: c.y + d.y }), outra, fora) : c; for (const j of juntas) { j.w['x' + j.k] = q.x; j.w['y' + j.k] = q.y; } };
+    }
+    if (h.canto) { const c = h.canto, x = c.x, y = c.y; return d => Object.assign(c, d.x || d.y ? encaixar(noMapa({ x: x + d.x, y: y + d.y }), null, [c]) : { x, y }); }
+    const alvo = h.tipo === 'parede' ? pontasDe(o) : o.pts.map(q => ({ ...q })), xs = alvo.map(q => q.x), ys = alvo.map(q => q.y);
+    return d => { // o item inteiro para na borda, sem deformar
+      const dx = Math.max(-Math.min(...xs), Math.min(P.larguraM - Math.max(...xs), d.x)), dy = Math.max(-Math.min(...ys), Math.min(P.larguraM * P.proporcao - Math.max(...ys), d.y));
+      if (h.tipo === 'parede') alvo.forEach((q, i) => { o['x' + (i + 1)] = q.x + dx; o['y' + (i + 1)] = q.y + dy; });
+      else alvo.forEach((q, i) => { o.pts[i].x = q.x + dx; o.pts[i].y = q.y + dy; });
+    };
+  }
+
+  // Cancela o que estiver no meio (arrasto, parede ou sala). Devolve se havia algo.
+  function cancelarDesenho() {
+    const havia = !!(arrasto || paredeIni || salaPts.length);
+    if (arrasto && arrasto.mover) arrasto.mover({ x: 0, y: 0 });
+    if (arrasto && arrasto.mover) salvar(); // desfaz tambem o que uma gravacao automatica tenha pego no meio
+    arrasto = null; previa = null; paredeIni = null; salaPts = []; cv.classList.remove('puxando');
+    return havia;
+  }
+
+  cv.addEventListener('pointerdown', e => {
+    ignorarClique = false; if (arrasto) return;
+    const p = pos(e), tela = { px: e.offsetX, py: e.offsetY };
+    if (e.button === 1 || (e.button === 0 && espaco)) arrasto = { tipo: 'vista', ...tela, x: vista.x, y: vista.y };
+    else if (e.button !== 0) return;
+    else if (ferramenta === 'mover') {
+      const h = acertar(p); selecao = h ? { tipo: h.tipo, o: h.o } : null;
+      arrasto = h ? { tipo: 'item', h, ...tela, ini: p, antes: foto(P), mover: movedor(h) } : { tipo: 'vista', ...tela, x: vista.x, y: vista.y };
+      pintarMapa();
+    } else if (ferramenta === 'sala') arrasto = { tipo: 'novaSala', ...tela, ini: encaixar(p, salaPts[salaPts.length - 1]) };
+    else return;
+    ignorarClique = true; if (e.button === 1) e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', e => {
+    mouse = pos(e);
+    if (arrasto) {
+      const a = arrasto;
+      $('#dicaMapa').hidden = true;
+      if (!a.moveu && Math.hypot(e.offsetX - a.px, e.offsetY - a.py) < 4) return;
+      a.moveu = true; cv.classList.add('puxando');
+      if (a.tipo === 'vista') { vista.x = a.x - (e.offsetX - a.px) / esc_; vista.y = a.y - (e.offsetY - a.py) / esc_; }
+      else if (a.tipo === 'novaSala') { a.fim = encaixar(mouse); if (salaPts.length) mouse = a.fim; }
+      else a.mover({ x: mouse.x - a.ini.x, y: mouse.y - a.ini.y });
+      pintarMapa(); return;
+    }
+    if (ferramenta === 'parede') mouse = encaixar(mouse, paredeIni);
+    if (ferramenta === 'sala') mouse = encaixar(mouse, salaPts[salaPts.length - 1]);
+    if (paredeIni || salaPts.length) pintarMapa();
+    const h = ferramenta === 'mover' ? acertar(mouse) : null; cv.classList.toggle('sobre', !!h);
+    const b = $('#dicaMapa'), q = perto(locais(), mouse, 14);
+    if (q) b.textContent = `${comSala(q)} (${q.maquina ? q.maquina.fabricante : '?'}, ${hora(q.t)})\n` + (q.antigo ? `Desatualizado: ${q.antigo}\n` : '') + q.radios.filter(r => r.nossa).sort((a, c) => c.rssi - a.rssi).slice(0, 6).map(r => `${nomeRadio(r.id)}: ${dbm(r.rssi)}, canal ${r.canal}`).join('\n');
+    else if (h && h.tipo === 'parede') b.textContent = descreverParede(h.o);
+    b.hidden = !(q || (h && h.tipo === 'parede')); if (b.hidden) return;
+    b.style.left = Math.max(0, Math.min(e.offsetX + 14, cv.clientWidth - b.offsetWidth)) + 'px'; b.style.top = e.offsetY + 14 + 'px';
+  });
+  cv.addEventListener('pointerup', e => {
+    const a = arrasto; if (!a) return;
+    arrasto = null; cv.classList.remove('puxando');
+    if (a.tipo === 'novaSala') {
+      if (a.moveu && !salaPts.length) { const r = retangulo(a.ini, a.fim); if (Math.abs(r[1].x - r[0].x) > .3 && Math.abs(r[2].y - r[1].y) > .3) pedirSala(r); }
+      else cantoDaSala(a.moveu ? a.fim : a.ini);
+    } else if (a.tipo === 'item' && a.moveu) {
+      if (a.h.tipo === 'antena') { soltarAntena(); return; }
+      const tinha = new Set(a.antes.pontos.map(p => p.id)); // ponto medido durante o arrasto nao faz parte da edicao
+      a.antes.pontos.push(...P.pontos.filter(p => !tinha.has(p.id)).map(p => ({ ...p })));
+      registrar(a.antes); return;
+    }
+    pintarTudo();
+  });
+  cv.addEventListener('pointercancel', () => { cancelarDesenho(); pintarTudo(); });
+  cv.addEventListener('pointerleave', () => { $('#dicaMapa').hidden = true; });
+
   cv.addEventListener('click', e => {
+    if (ignorarClique) { ignorarClique = false; return; }
     const p = pos(e);
     if (ferramenta === 'medir') iniciarMedicao(p);
     else if (ferramenta === 'antena') abrirAntena(perto(P.antenas, p, 18), p);
     else if (ferramenta === 'parede') {
-      if (!paredeIni) paredeIni = p;
-      else { const f = reto(paredeIni, p); if (Math.hypot(f.x - paredeIni.x, f.y - paredeIni.y) > .2) { P.paredes.push({ x1: paredeIni.x, y1: paredeIni.y, x2: f.x, y2: f.y }); salvar(); } paredeIni = null; }
-    } else {
-      const q = perto(P.pontos, p, 14), a = perto(P.antenas, p, 18);
-      if (q) P.pontos = P.pontos.filter(x => x !== q);
-      else if (a) P.antenas = P.antenas.filter(x => x !== a);
-      else P.paredes = P.paredes.filter(w => distParede(p, w) > 8);
-      salvar();
+      const f = encaixar(p, paredeIni), i = paredeIni;
+      if (!i) paredeIni = f;
+      else {
+        paredeIni = null;
+        if (Math.hypot(f.x - i.x, f.y - i.y) > .2) { editar(() => P.paredes.push({ x1: i.x, y1: i.y, x2: f.x, y2: f.y, ...aspecto(novaParede) })); return; }
+      }
+    } else if (ferramenta === 'apagar') {
+      const q = perto(P.pontos, p, 14), a = perto(P.antenas, p, 18), w = paredePerto(p), s = salaDe(p);
+      const h = q ? { tipo: 'ponto', o: q } : a ? { tipo: 'antena', o: a } : w ? { tipo: 'parede', o: w } : s ? { tipo: 'sala', o: s } : null;
+      if (h) { remover(h); return; }
     }
     pintarTudo();
   });
-  cv.addEventListener('pointermove', e => {
-    mouse = pos(e); if (paredeIni) { mouse = reto(paredeIni, mouse); pintarMapa(); }
-    const b = $('#dicaMapa'), q = perto(locais(), mouse, 14);
-    b.hidden = !q; if (!q) return;
-    b.textContent = `${q.nome} (${q.maquina ? q.maquina.fabricante : '?'}, ${hora(q.t)})\n` + (q.antigo ? `Desatualizado: ${q.antigo}\n` : '') + q.radios.filter(r => r.nossa).sort((a, c) => c.rssi - a.rssi).slice(0, 6).map(r => `${nomeRadio(r.id)}: ${dbm(r.rssi)}, canal ${r.canal}`).join('\n');
-    b.style.left = Math.max(0, Math.min(e.offsetX + 14, cv.clientWidth - b.offsetWidth)) + 'px'; b.style.top = e.offsetY + 14 + 'px';
+  function remover(h) {
+    const k = { ponto: 'pontos', antena: 'antenas', parede: 'paredes', sala: 'salas' }[h.tipo];
+    selecao = null; editar(() => { P[k] = P[k].filter(x => x !== h.o); });
+  }
+
+  // Corrigir o desenho nao muda a rede; mudar a antena de verdade invalida o que foi medido antes.
+  function soltarAntena() {
+    const { a } = previa;
+    if (!P.pontos.length && !medicao) { const { x, y } = previa; previa = null; editar(() => { a.x = x; a.y = y; }); return; }
+    $('#movTexto').textContent = `"${a.nome}" foi arrastada ${metros(Math.hypot(previa.x - a.x, previa.y - a.y))} no mapa.`;
+    $('#movFisica').textContent = 'As medições de antes da mudança que dependem dela ficam desatualizadas: será preciso medir esses lugares de novo.';
+    $('#dlgMover').returnValue = ''; $('#dlgMover').showModal(); pintarMapa();
+  }
+  $('#dlgMover').addEventListener('close', () => {
+    const r = $('#dlgMover').returnValue, m = previa; previa = null;
+    if (m && r === 'fisica') concluirMedicao(); // o que ja foi lido vale para o lugar antigo
+    if (m && (r === 'corrigir' || r === 'fisica')) editar(() => { m.a.x = m.x; m.a.y = m.y; if (r === 'fisica') m.a.movidaEm = Math.max(relogio, Date.now()); });
+    else pintarTudo();
   });
-  cv.addEventListener('pointerleave', () => { $('#dicaMapa').hidden = true; });
-  addEventListener('keydown', e => { if (e.key === 'Escape') { paredeIni = null; pintarMapa(); } });
+
+  // ---------- salas ----------
+  let salaNova = null;
+  function cantoDaSala(p) {
+    if (salaPts.length >= 3 && Math.hypot(p.x - salaPts[0].x, p.y - salaPts[0].y) * esc_ <= 12) { fecharSala(); return; }
+    const u = salaPts[salaPts.length - 1]; if (!u || Math.hypot(p.x - u.x, p.y - u.y) > .2) salaPts.push(p);
+  }
+  function fecharSala() { const l = salaPts; salaPts = []; pedirSala(l); }
+  function pedirSala(pts) { salaNova = pts; $('#salaNome').value = ''; $('#dlgSala').returnValue = ''; $('#dlgSala').showModal(); }
+  $('#dlgSala').addEventListener('close', () => {
+    const pts = salaNova; salaNova = null;
+    if ($('#dlgSala').returnValue === 'ok' && pts) editar(() => P.salas.push({ id: novoId(), nome: $('#salaNome').value.trim() || 'Sala', pts }));
+    else pintarTudo();
+  });
+
+  // ---------- painel do item selecionado ----------
+  const aspecto = w => ({ ...(w.material ? { material: w.material } : {}), ...(w.altura != null ? { altura: w.altura } : {}) });
+  const area = pts => Math.abs(pts.reduce((s, a, i) => { const b = pts[(i + 1) % pts.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
+  function descreverParede(w) {
+    const m = D.material(w);
+    return `Parede ${m ? 'de ' + m.nome : 'sem material informado'}, ${metros(comprimento(w))}${w.altura != null ? `, ${metros(w.altura)} de altura` : ''}` + (m ? `\nPerda típica: ${m['5']} dB em 5 GHz, ${m['2.4']} dB em 2.4 GHz` : '');
+  }
+  const camposParede = w => `<label>Material <select id="pMaterial"><option value="">Não informado</option>${Object.entries(D.MATERIAIS).map(([k, m]) => `<option value="${k}" ${w.material === k ? 'selected' : ''}>${m.nome[0].toUpperCase() + m.nome.slice(1)} (≈ ${m['5']} dB)</option>`).join('')}</select></label>
+    <label>Altura <input type="number" id="pAltura" min="0.3" max="10" step="0.1" placeholder="até o teto" value="${w.altura ?? ''}"> m</label>`;
+  function pintarPainel() {
+    if (arrasto) return; // mudar a altura do painel no meio do arrasto tiraria o mapa de baixo do mouse
+    const s = selecao, o = s && s.o, x = '<span class="cresce"></span><button id="pExcluir">Excluir</button>';
+    const h = ferramenta === 'parede' ? `<b>Novas paredes</b> ${camposParede(novaParede)}<small>Perda típica em 5 GHz. Altura em branco: até o teto.</small>`
+      : !s ? (ferramenta === 'mover' ? '<small>Nada selecionado.</small>' : '') : s.tipo === 'parede' ? `<b>Parede, ${metros(comprimento(o))}</b> ${camposParede(o)}${x}`
+      : s.tipo === 'sala' ? `<label>Sala <input id="pNome" maxlength="40" value="${esc(o.nome)}"></label><small>${area(o.pts).toFixed(0)} m²</small>${x}`
+      : s.tipo === 'ponto' ? `<label>Ponto <input id="pNome" maxlength="40" value="${esc(o.nome)}"></label><small>medido em ${new Date(o.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>${x}`
+      : `<b>Antena ${esc(o.nome)}</b><button id="pAntena">Editar nome e rádios</button>${x}`;
+    const foco = document.activeElement && document.activeElement.id, el = $('#painel'), mudou = el._h !== h;
+    trocarHtml(el, h); el.hidden = !h;
+    if (mudou && foco && /^p[A-Z]/.test(foco) && document.getElementById(foco)) document.getElementById(foco).focus();
+    $('#desfazer').disabled = !feitos.length; $('#refazer').disabled = !desfeitos.length;
+  }
+  $('#painel').addEventListener('change', e => {
+    const c = e.target, w = ferramenta === 'parede' ? novaParede : selecao && selecao.o; if (!w) return;
+    let f;
+    if (c.id === 'pMaterial') f = () => { if (c.value) w.material = c.value; else delete w.material; };
+    else if (c.id === 'pAltura') {
+      const v = c.value === '' ? null : +c.value;
+      if (!c.validity.valid || (v != null && !(v >= .3 && v <= 10))) { c.value = w.altura ?? ''; return; }
+      f = () => { if (v == null) delete w.altura; else w.altura = v; };
+    } else if (c.id === 'pNome') { const n = c.value.trim(); if (!n) { c.value = w.nome; return; } f = () => { w.nome = n; }; }
+    else return;
+    if (w === novaParede) { f(); pintarPainel(); } else editar(f);
+  });
+  $('#painel').addEventListener('click', e => {
+    if (!selecao) return;
+    if (e.target.id === 'pExcluir') remover(selecao); else if (e.target.id === 'pAntena') abrirAntena(selecao.o);
+  });
+
+  // ---------- teclado ----------
+  // Enter confirma o dialogo. Sem isto o navegador aciona o primeiro botao, que e Remover ou Cancelar.
+  for (const d of ['#dlgAntena', '#dlgSala', '#dlgNovo']) $(d).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $(d + ' menu .forte').click(); } });
+  addEventListener('keydown', e => {
+    if (document.querySelector('dialog[open]')) return;
+    const campo = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName), k = e.key.toLowerCase();
+    if (e.key === 'Escape') { if (!cancelarDesenho()) selecao = null; pintarTudo(); return; }
+    if (campo) return;
+    if (e.ctrlKey && (k === 'z' || k === 'y')) { e.preventDefault(); voltar(k === 'y' || e.shiftKey ? 1 : -1); }
+    else if (e.key === 'Delete' && selecao && !arrasto) remover(selecao);
+    else if (e.key === 'Enter' && salaPts.length >= 3) { e.preventDefault(); fecharSala(); }
+    else if (e.code === 'Space' && (e.target === cv || e.target === document.body)) { espaco = true; if (e.target === cv || cv.matches(':hover')) e.preventDefault(); }
+  });
+  addEventListener('keyup', e => { if (e.code === 'Space') espaco = false; }); addEventListener('blur', () => { espaco = false; });
 
   function usar(f) {
-    ferramenta = f; paredeIni = null;
+    cancelarDesenho(); ferramenta = f; selecao = null;
+    cv.className = f; pintarPainel(); if (andarId) pintarMapa();
     document.querySelectorAll('#ferramentas button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === f)); $('#dica').textContent = DICAS[f];
   }
   $('#ferramentas').addEventListener('click', e => { if (e.target.dataset.f) usar(e.target.dataset.f); });
@@ -371,10 +652,7 @@
   $('#medFim').addEventListener('click', () => { concluirMedicao(); pintarTudo(); });
   $('#largura').addEventListener('change', e => {
     const v = +e.target.value; if (!(v >= 3 && v <= 300)) { e.target.value = P.larguraM; return; }
-    const k = v / P.larguraM; P.larguraM = v; // mantem tudo no mesmo lugar do desenho
-    for (const o of [...P.pontos, ...P.antenas, ...(medicao ? [medicao] : [])]) { o.x *= k; o.y *= k; }
-    for (const w of P.paredes) for (const c of ['x1', 'y1', 'x2', 'y2']) w[c] *= k;
-    salvar(); pintarTudo();
+    if (v !== P.larguraM) editar(() => { escalar(v / P.larguraM); P.larguraM = v; });
   });
   $('#tabAntenas').addEventListener('click', e => {
     const b = e.target.closest('[data-s]'); if (!b) return;
@@ -389,17 +667,16 @@
     const sug = antEd.novo ? ['5', '2.4'].map(b => (livres.find(r => r.banda === b && r.rssi >= -60) || {}).id) : antEd.radios;
     const lista = livres.concat(antEd.radios.filter(i => !livres.some(r => r.id === i)).map(i => ({ id: i, rssi: null, canal: '?', banda: i.split('|')[1] })));
     $('#antNome').value = antEd.nome; $('#antRemover').hidden = !!antEd.novo;
-    $('#antRadios').innerHTML = lista.map(r => `<label><input type="checkbox" value="${r.id}" ${sug.includes(r.id) ? 'checked' : ''}><span><b>${r.banda} GHz</b>, canal ${r.canal}, ${r.rssi == null ? '' + (leitura === "desligada" ? "sem leitura" : "fora de alcance") : dbm(r.rssi)}<br><small>${r.id.split('|')[0]}x</small></span></label>`).join('') || '<label>${leitura === "desligada" ? "A leitura está desligada: inicie para ver as antenas daqui." : "Nenhuma antena livre foi ouvida aqui."}</label>';
+    $('#antRadios').innerHTML = lista.map(r => `<label><input type="checkbox" value="${r.id}" ${sug.includes(r.id) ? 'checked' : ''}><span><b>${r.banda} GHz</b>, canal ${r.canal}, ${r.rssi == null ? '' + (leitura === "desligada" ? "sem leitura" : "fora de alcance") : dbm(r.rssi)}<br><small>${r.id.split('|')[0]}x</small></span></label>`).join('') || `<label>${leitura === "desligada" ? "A leitura está desligada: inicie para ver as antenas daqui." : "Nenhuma antena livre foi ouvida aqui."}</label>`;
     $('#dlgAntena').returnValue = ''; $('#dlgAntena').showModal();
   }
   $('#dlgAntena').addEventListener('close', () => {
     const r = $('#dlgAntena').returnValue, a = antEd;
-    if (r === 'ok') {
+    if (r === 'ok') editar(() => {
       a.nome = $('#antNome').value.trim() || 'Antena'; a.radios = [...document.querySelectorAll('#antRadios input:checked')].map(i => i.value);
       if (a.novo) { delete a.novo; a.id = novoId(); P.antenas.push(a); }
-    } else if (r === 'remover') P.antenas = P.antenas.filter(x => x !== a);
-    else return;
-    salvar(); pintarTudo();
+    });
+    else if (r === 'remover') remover({ tipo: 'antena', o: a });
   });
 
   function usarImagem(u) { if (!u) { imagem = null; return; } const i = new Image(); i.onload = () => { imagem = i; pintarTudo(); }; i.src = u; }
@@ -409,7 +686,7 @@
     try {
       const b = await createImageBitmap(f), k = Math.min(1, 1800 / b.width), c = document.createElement('canvas');
       c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
-      P.planta = c.toDataURL('image/jpeg', .85); P.proporcao = c.height / c.width; usarImagem(P.planta); salvar();
+      editar(() => { P.planta = c.toDataURL('image/jpeg', .85); P.proporcao = c.height / c.width; }); usarImagem(P.planta);
     } catch (_) { alert('Não consegui abrir essa imagem. Use JPG ou PNG; se a planta for PDF, tire uma captura de tela dela.'); }
   });
 
@@ -425,13 +702,14 @@
   }
   // Fecha o andar atual (gravando tudo) antes de abrir o outro.
   async function fecharAndar() {
+    cancelarDesenho();
     concluirMedicao();
     if (!await gravar()) throw new Error(falhaSalvar);
   }
   async function abrirAndar(id) {
     const p = id ? await api.carregar(id) : null;
     if (!await gravar()) throw new Error(falhaSalvar);
-    medicao = null; paredeIni = null; camada = '5'; $('#dicaMapa').hidden = true;
+    medicao = null; paredeIni = null; arrasto = null; previa = null; salaPts = []; selecao = null; feitos = []; desfeitos = []; vista = { z: 1, x: 0, y: 0 }; camada = '5'; $('#dicaMapa').hidden = true;
     P = novoMapa(p); andarId = id; scans = []; vivos = []; seq = -1;
     usarImagem(P.planta); $('#largura').value = P.larguraM;
     pintarLocais(); pintarTudo();
@@ -481,15 +759,18 @@
   });
   function somarPontos(n) { // mesma planta, medida em outro notebook
     const tem = new Set(P.pontos.map(p => p.id)), k = P.larguraM / n.larguraM;
-    P.pontos.push(...n.pontos.filter(p => !tem.has(p.id)).map(p => ({ ...p, x: p.x * k, y: p.y * k })));
-    P.ssids = [...new Set([...P.ssids, ...n.ssids])];
-    salvar(); pintarTudo();
+    editar(() => {
+      P.pontos.push(...n.pontos.filter(p => !tem.has(p.id)).map(p => ({ ...p, x: p.x * k, y: p.y * k })));
+      P.ssids = [...new Set([...P.ssids, ...n.ssids])];
+    });
   }
   // Arquivo vem de fora: confere tudo o que o mapa usa antes de aceitar.
   function conferirMapa(n) {
     const num = (o, ...c) => c.every(k => typeof o[k] === 'number' && isFinite(o[k])), lista = Array.isArray, radio = id => /^[0-9a-f:]{16}\|(5|2\.4|6)$/.test(id);
     const ok = n && n.v === 1 && num(n, 'larguraM', 'proporcao') && n.larguraM > 0 && n.proporcao > 0 && (n.planta == null || /^data:image\//.test(n.planta)) && [n.pontos, n.paredes, n.antenas, n.ssids].every(lista)
-      && n.paredes.every(w => num(w, 'x1', 'y1', 'x2', 'y2')) && n.antenas.every(a => num(a, 'x', 'y') && typeof a.nome === 'string' && lista(a.radios) && a.radios.every(radio))
+      && n.paredes.every(w => num(w, 'x1', 'y1', 'x2', 'y2') && (w.altura == null || num(w, 'altura')) && (w.material == null || typeof w.material === 'string'))
+      && (n.salas == null || (lista(n.salas) && n.salas.every(s => s && typeof s.nome === 'string' && lista(s.pts) && s.pts.length >= 3 && s.pts.every(q => num(q, 'x', 'y')))))
+      && n.antenas.every(a => num(a, 'x', 'y') && (a.movidaEm == null || num(a, 'movidaEm')) && typeof a.nome === 'string' && lista(a.radios) && a.radios.every(radio))
       && n.pontos.every(p => num(p, 'x', 'y', 't') && typeof p.nome === 'string' && lista(p.radios) && p.radios.every(r => radio(r.id) && num(r, 'canal', 'rssi', 'largura') && lista(r.ssids)));
     if (!ok) throw new Error('Esse arquivo não é uma exportação do Mapa Wi-Fi ou está danificado.');
     return n;
@@ -534,7 +815,7 @@
   const janela = window.chrome && window.chrome.webview;
   if (janela) janela.addEventListener('message', async e => {
     if (e.data !== 'fechar') return;
-    concluirMedicao(); janela.postMessage(await gravar() ? 'gravado' : 'falhou');
+    cancelarDesenho(); concluirMedicao(); janela.postMessage(await gravar() ? 'gravado' : 'falhou');
   });
 
   (async () => {

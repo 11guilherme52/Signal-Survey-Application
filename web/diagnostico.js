@@ -76,6 +76,7 @@
   function potenciaEstimada(antena, idRadio, pontos) {
     const v = [];
     for (const p of pontos) {
+      if (antena.movidaEm && p.t <= antena.movidaEm) continue; // medido com a antena em outro lugar
       const r = p.radios.find(x => x.id === idRadio), h = Math.hypot(p.x - antena.x, p.y - antena.y);
       if (!r || h > 2) continue;
       const d = Math.hypot(h, 1.8), f = r.banda === '2.4' ? 2440 : r.banda === '5' ? 5500 : 6200;
@@ -89,6 +90,37 @@
     const c = { x: w.x1, y: w.y1 }, d = { x: w.x2, y: w.y2 };
     return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
   };
+
+  // Perda tipica ao atravessar a parede, em dB. Varia muito com espessura e ferragem: serve para comparar, nao para prometer.
+  const MATERIAIS = {
+    drywall: { nome: 'drywall', '2.4': 3, '5': 4 }, vidro: { nome: 'vidro', '2.4': 3, '5': 5 }, madeira: { nome: 'madeira', '2.4': 4, '5': 6 },
+    tijolo: { nome: 'tijolo', '2.4': 8, '5': 12 }, concreto: { nome: 'concreto', '2.4': 12, '5': 20 }, metal: { nome: 'metal', '2.4': 16, '5': 28 }
+  };
+  const material = w => Object.prototype.hasOwnProperty.call(MATERIAIS, w.material || '') ? MATERIAIS[w.material] : null;
+  const ALT_ANTENA = 2.8, ALT_NOTEBOOK = 1; // metros; a mesma diferenca de 1,8 m usada em potenciaEstimada
+
+  // Paredes entre a antena e o ponto. Meia parede so conta se for mais alta que a linha antena-notebook onde ela passa.
+  function barreiras(a, p, paredes, banda) {
+    const ws = paredes.filter(w => {
+      if (!cruza(a, p, w)) return false;
+      if (w.altura == null) return true;
+      const dx = p.x - a.x, dy = p.y - a.y, wx = w.x2 - w.x1, wy = w.y2 - w.y1;
+      const f = ((w.x1 - a.x) * wy - (w.y1 - a.y) * wx) / (dx * wy - dy * wx);
+      return w.altura > ALT_ANTENA + (ALT_NOTEBOOK - ALT_ANTENA) * f;
+    });
+    const ms = ws.map(material).filter(Boolean);
+    return { n: ws.length, db: ms.reduce((s, m) => s + m[banda], 0), semMaterial: ws.length - ms.length, nomes: [...new Set(ms.map(m => m.nome))] };
+  }
+
+  // O ponto esta dentro da sala?
+  function dentro(p, pts) {
+    let d = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i], b = pts[j];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) d = !d;
+    }
+    return d;
+  }
 
   const DIA = 864e5, RECENTE = 36e5;
 
@@ -109,6 +141,8 @@
   // A potencia do 2.4 GHz fica de fora: ela oscila sozinha no modo automatico.
   function motivoAntigo(p, estado, antenas, agora) {
     if (agora - p.t > 7 * DIA) return 'medido há mais de 7 dias';
+    // Mudanca fisica: afeta quem ouvia a antena e quem ficou perto do lugar novo dela.
+    for (const a of antenas) if (a.movidaEm && a.movidaEm >= p.t && (p.radios.some(r => a.radios.includes(r.id)) || Math.hypot(p.x - a.x, p.y - a.y) <= 15)) return `${a.nome} mudou de lugar`;
     for (const a of antenas) for (const id of a.radios) {
       const r = p.radios.find(x => x.id === id), s = estado[id];
       if (!r || !s || s.t <= p.t) continue;
@@ -258,10 +292,11 @@
       const pos = ctx.antenas.filter(a => a.radios.length && p.l.x != null);
       if (pos.length) {
         const a = pos.sort((a, b) => Math.hypot(a.x - p.l.x, a.y - p.l.y) - Math.hypot(b.x - p.l.x, b.y - p.l.y))[0];
-        const dist = Math.hypot(a.x - p.l.x, a.y - p.l.y), w = ctx.paredes.filter(q => cruza(a, p.l, q)).length;
+        const dist = Math.hypot(a.x - p.l.x, a.y - p.l.y), b = barreiras(a, p.l, ctx.paredes, '5'), w = b.n;
         const rr = p.l.radios.find(r => a.radios.includes(r.id) && r.banda === '5');
-        dica = ` A antena mais próxima é "${a.nome}", a ${dist.toFixed(0)} m${w ? `, com ${w} parede${w > 1 ? 's' : ''} no caminho` : ''}.`;
-        if (w) acao = `A parede entre o ponto e "${a.nome}" derruba o sinal. O mais eficaz é ter uma antena do mesmo lado da parede; mais potência ajuda pouco, porque o notebook também precisa responder através dela.`;
+        dica = ` A antena mais próxima é "${a.nome}", a ${dist.toFixed(0)} m${w ? `, com ${w} parede${w > 1 ? 's' : ''} no caminho` : ''}${b.nomes.length ? ` (${b.nomes.join(', ')}: perda típica de ${b.db} dB em 5 GHz${b.semMaterial ? `, sem contar ${b.semMaterial} sem material informado` : ''})` : ''}.`;
+        // Parede leve conhecida nao explica o sinal fraco sozinha: segue para potencia ou posicao.
+        if (w && (b.semMaterial || b.db >= 8)) acao = `A parede entre o ponto e "${a.nome}" derruba o sinal. O mais eficaz é ter uma antena do mesmo lado da parede; mais potência ajuda pouco, porque o notebook também precisa responder através dela.`;
         else if (rr && rr.tx != null && rr.tx < 18) acao = `"${a.nome}" anuncia ${rr.tx} dBm em 5 GHz. Há espaço para subir 3 dB e medir de novo, desde que ela não esteja no mesmo canal das vizinhas.`;
       }
       por(v < L.fraco ? 'critico' : v < L.atencao ? 'serio' : 'atencao', 'cobertura',
@@ -396,5 +431,5 @@
     return { veredito: v, achados: A, plano: planoCanais(doPiso, marcadas), latencia: lat };
   }
 
-  window.Diag = { L, mediana, radioId, agruparRadios, redesDaCasa, mesmoCanal, melhor, folgaCanal, potenciaEstimada, estadoRadios, motivoAntigo, diagnosticar };
+  window.Diag = { L, mediana, radioId, agruparRadios, redesDaCasa, mesmoCanal, melhor, folgaCanal, potenciaEstimada, MATERIAIS, material, barreiras, dentro, estadoRadios, motivoAntigo, diagnosticar };
 })();

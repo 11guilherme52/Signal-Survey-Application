@@ -7,7 +7,9 @@
     { nome: 'Comercial', x: 9, y: 5, m5: 'aa:00:00:00:03:0', m2: 'aa:00:00:00:04:0', c5: 165, c2: 6 },
     { nome: 'Cozinha', x: 21, y: 10, m5: 'aa:00:00:00:05:0', m2: 'aa:00:00:00:06:0', c5: 136, c2: 11 }
   ];
-  const PAREDE = { x1: 16, y1: 0, x2: 16, y2: 14 }, REDES = ['Rede_ADM', 'Rede_Alunos'];
+  const PAREDE = { x1: 16, y1: 0, x2: 16, y2: 14, material: 'concreto' }, REDES = ['Rede_ADM', 'Rede_Alunos'];
+  const sala = (id, nome, x1, y1, x2, y2) => ({ id, nome, pts: [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }] });
+  const SALAS = [sala('s1', 'Atendimento', 1, 1, 15.5, 13), sala('s2', 'Refeitório', 16.5, 1, 25, 13)];
   let pos = { x: 7, y: 6 }, seq = 1, ultimaVar = 0, antenas = [], con = null, ev = [], am = [];
   const ruido = a => (Math.random() - .5) * a;
   const sinal = (ap, p, b5) => {
@@ -37,7 +39,7 @@
     maquina: { fabricante: 'LENOVO', modelo: 'Simulado', placa: 'Placa simulada', driver: '1.0', driverData: null, suspeitos: [] },
     projeto() {
       return {
-        v: 1, larguraM: 26, planta: null, proporcao: 14 / 26, paredes: [PAREDE], ssids: REDES, simular: {},
+        v: 1, larguraM: 26, planta: null, proporcao: 14 / 26, paredes: [PAREDE], salas: SALAS, ssids: REDES, simular: {},
         antenas: APS.map((a, i) => ({ id: 'a' + i, nome: a.nome, x: a.x, y: a.y, radios: [a.m5.slice(0, 16) + '|5', a.m2.slice(0, 16) + '|2.4'] })),
         pontos: lista.map((p, i) => ({
           id: 'p' + i, nome: p.nome, x: p.x, y: p.y, t: Date.now() - 6e5, n: 4, maquina: { fabricante: p.fab, modelo: 'Simulado' },

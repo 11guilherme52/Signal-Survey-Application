@@ -46,9 +46,20 @@
     <div class="barra">
       <div class="seg" id="ferramentas" role="group" aria-label="Ferramenta">
         <button data-f="medir" aria-pressed="true">Medir</button>
+        <button data-f="mover" aria-pressed="false">Mover</button>
         <button data-f="antena" aria-pressed="false">Antena</button>
         <button data-f="parede" aria-pressed="false">Parede</button>
+        <button data-f="sala" aria-pressed="false">Sala</button>
         <button data-f="apagar" aria-pressed="false">Apagar</button>
+      </div>
+      <div class="seg" role="group" aria-label="Histórico de edição">
+        <button id="desfazer" title="Desfazer (Ctrl+Z)" disabled>Desfazer</button>
+        <button id="refazer" title="Refazer (Ctrl+Y)" disabled>Refazer</button>
+      </div>
+      <div class="seg" role="group" aria-label="Zoom">
+        <button id="zMenos" aria-label="Diminuir zoom" title="Ctrl + roda do mouse">−</button>
+        <button id="zoom" title="Ver o andar inteiro">100%</button>
+        <button id="zMais" aria-label="Aumentar zoom" title="Ctrl + roda do mouse">+</button>
       </div>
       <label>Mostrar <select id="camada"></select></label>
       <span class="cresce"></span>
@@ -57,6 +68,7 @@
       <input type="file" id="arqPlanta" accept="image/*" hidden>
     </div>
     <p id="dica"></p>
+    <div id="painel" hidden></div>
     <div id="medindo" hidden>
       <div><b id="medNome"></b> <span id="medInfo"></span></div>
       <button id="medFim" class="forte">Concluir ponto</button>
@@ -113,6 +125,30 @@
       <span class="cresce"></span>
       <button value="cancelar" formnovalidate>Cancelar</button>
       <button value="ok" class="forte">Salvar</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="dlgMover">
+  <form method="dialog">
+    <h2 id="movTitulo">A antena mudou de lugar?</h2>
+    <p id="movTexto"></p>
+    <div class="escolhas">
+      <button value="corrigir"><b>Só corrigir o mapa</b><small>A antena sempre esteve aqui. As medições continuam valendo.</small></button>
+      <button value="fisica"><b>A antena foi mudada de lugar</b><small id="movFisica"></small></button>
+    </div>
+    <menu><span class="cresce"></span><button value="cancelar">Cancelar</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlgSala">
+  <form method="dialog">
+    <h2>Nova sala</h2>
+    <label class="campo">Nome da sala <input id="salaNome" required maxlength="40" autocomplete="off"></label>
+    <menu>
+      <span class="cresce"></span>
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button value="ok" class="forte">Criar sala</button>
     </menu>
   </form>
 </dialog>
