@@ -9,3 +9,5 @@ dados/
 lixeira/
 navegador/
 *.bak
+
+__pycache__/

@@ -29,7 +29,7 @@ $libs = 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll'
 if ($LASTEXITCODE) { throw 'Falha ao compilar o aplicativo.' }
 Copy-Item "$r\libs\*", "$r\src\MapaWifi.exe.config" $saida -Force
 
-$pacote = 'MapaWifi.exe', 'MapaWifi.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENCAS.txt' | ForEach-Object { "/resource:$saida\$_,pacote.$_" }
+$pacote = 'MapaWifi.exe', 'MapaWifi.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll', 'LICENCAS.txt', 'pdfjs-LICENCA.txt' | ForEach-Object { "/resource:$saida\$_,pacote.$_" }
 & $csc $comum $pacote "/out:$saida\Instalar Mapa Wi-Fi.exe" "$r\src\Instalador.cs"
 if ($LASTEXITCODE) { throw 'Falha ao compilar o instalador.' }
 Get-ChildItem $saida | Select-Object Name, Length

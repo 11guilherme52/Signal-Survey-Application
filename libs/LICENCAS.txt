@@ -1,3 +1,7 @@
 Mapa Wi-Fi usa a biblioteca Microsoft Edge WebView2 (versão 1.0.3240.44),
 Copyright (C) Microsoft Corporation, distribuída com o aplicativo sem alterações.
 Licença: https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3240.44/License
+
+A leitura de plantas em PDF usa o pdf.js (pdfjs-dist, versão 4.10.38),
+Copyright 2024 Mozilla Foundation, distribuído com o aplicativo sem alterações.
+Licença: Apache 2.0, http://www.apache.org/licenses/LICENSE-2.0

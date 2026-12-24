@@ -1,8 +1,8 @@
-# Mapa Wi-Fi para desktop: etapas 1 a 3
+# Mapa Wi-Fi para desktop: etapas 1 a 4
 
 ## Situação em 23/12/2026
 
-Etapas 2 (Quadro) e 3 (Alterações) programadas e testadas no navegador, com rede simulada (`testes/quadro.py` e `testes/alteracoes.py`). Falta conferir dentro do `MapaWifi.exe`, que segue parado no bloqueio do antivírus, redesenhar o piso real da faculdade e repetir um ajuste real da rede.
+Etapas 2 (Quadro), 3 (Alterações) e 4 (Planta) programadas e testadas no navegador, com rede simulada e plantas inventadas (`testes/quadro.py`, `testes/alteracoes.py` e `testes/planta.py`). Falta conferir dentro do `MapaWifi.exe`, que segue parado no bloqueio do antivírus, importar a planta real da faculdade e repetir um ajuste real da rede.
 
 A tabela abaixo é da etapa 1, sem mudança desde 16/12.
 
@@ -50,8 +50,20 @@ Próximo passo: o TI confirmar o bloqueio e autorizar o programa. Não recompila
 - **No mapa:** pontos medidos de novo a até 1,5 m, com o mesmo modelo de notebook, entram na comparação de cada alteração.
 - O histórico fica no próprio mapa (`alteracoes`), só com os resumos.
 
+## Planta (etapa 4)
+
+- **Formatos:** DXF em texto, PDF (com escolha de página) e imagem. DWG é fechado: no CAD, salvar como DXF ou exportar em PDF.
+- **Revisão:** nada entra no mapa sem passar pela tela de conferência. Lá se corrige a escala, tira paredes, escolhe camadas e nomeia salas. Aplicar é um passo só no Desfazer.
+- **Paredes:** duas linhas paralelas de 4 a 40 cm entre si viram uma parede no eixo. Se o desenho não tiver paredes com espessura, cada linha longa vira uma. Moldura da folha, escadas e hachuras são descartadas.
+- **Escala:** do arquivo (DXF), escrita na planta (PDF, "1:100") ou estimada supondo parede de 15 cm. A estimada erra bastante (nos testes, até 35%) e a tela pede para conferir.
+- **Salas:** áreas fechadas pelas paredes, fechando vãos de até 1,4 m. O nome vem do texto dentro delas; sem nome, não entram.
+- **Imagem e PDF digitalizado:** só paredes na horizontal e na vertical, sem leitura de nomes.
+- **pdf.js:** `web/pdf.js` e `web/pdf.worker.js` são o pdfjs-dist 4.10.38 (build legacy, `.min.mjs`) sem alteração. Roda sem Worker e sem `eval`, para caber na política de segurança da janela. Aumenta o programa em cerca de 1,8 MB.
+- Validada só com plantas inventadas. A primeira planta real deve pedir ajustes nos limites de `planta.js`.
+
 ## Testes
 
+- `python testes/planta.py [pasta de capturas]` testa a importação (precisa também de `pip install ezdxf reportlab pillow shapely`). `python testes/plantas_exemplo.py PASTA` só gera as plantas de exemplo.
 - `python testes/alteracoes.py [pasta de capturas]` testa as Alterações com o relógio acelerado (cerca de 5 minutos).
 - `python testes/quadro.py [pasta de capturas]` testa o Quadro na tela real (precisa de `pip install playwright` e `playwright install chromium`).
 - `testes\dados.ps1 -Mapa <mapa.json> -Pasta <pasta vazia>` testa a gravação.

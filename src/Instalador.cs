@@ -18,7 +18,7 @@ namespace MapaWifi
     static class Instalador
     {
         const string Nome = "Mapa Wi-Fi", Versao = "1.0.0", Chave = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\MapaWifi", Remover = "Desinstalar.exe";
-        static readonly string[] Arquivos = { "MapaWifi.exe", "MapaWifi.exe.config", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll", "LICENCAS.txt" };
+        static readonly string[] Arquivos = { "MapaWifi.exe", "MapaWifi.exe.config", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll", "LICENCAS.txt", "pdfjs-LICENCA.txt" };
         static bool teste; // /teste: so copia os arquivos, sem atalhos nem registro
 
         static string Especial(Environment.SpecialFolder p, string n) { return Path.Combine(Environment.GetFolderPath(p), n); }

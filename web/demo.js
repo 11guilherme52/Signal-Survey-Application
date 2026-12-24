@@ -35,7 +35,19 @@
   setInterval(() => passo(), 1000);
   const pt = (x, y, nome, fab, delta) => ({ x, y, nome, fab, delta: delta || 0 });
   const lista = [pt(5, 3, 'Balcão', 'LENOVO'), pt(7, 7, 'Entre as duas', 'LENOVO'), pt(12, 9, 'Mesas', 'LENOVO'), pt(18, 4, 'Copa', 'LENOVO'), pt(21, 12, 'Cozinha', 'LENOVO'), pt(7, 7.5, 'Entre as duas (Dell)', 'Dell Inc.', -8)];
+  // Planta inventada em DXF (centimetros), com paredes duplas, portas, mesas e nomes, para experimentar a importacao.
+  function planta() {
+    const o = [], reta = (c, a, b, x, y) => o.push(0, 'LINE', 8, c, 10, a, 20, -b, 11, x, 21, -y), PORTAS = [[460, 600], [1060, 600], [1660, 600], [100, 800], [900, 800], [1700, 800]];
+    const horiz = (y, a, b) => { const vs = PORTAS.filter(p => p[1] === y).map(p => p[0]); for (const f of [-7.5, 7.5]) { let x = a; for (const v of vs) { reta('PAREDE', x, y + f, v, y + f); x = v + 90; } reta('PAREDE', x, y + f, b, y + f); } for (const v of vs) { reta('PORTA', v, y, v, y - 90); reta('PAREDE', v, y - 7.5, v, y + 7.5); reta('PAREDE', v + 90, y - 7.5, v + 90, y + 7.5); } };
+    const vert = (x, a, b) => { for (const f of [-7.5, 7.5]) reta('PAREDE', x + f, a, x + f, b); };
+    for (const y of [0, 600, 800, 1400]) horiz(y, 0, 2400);
+    for (const x of [0, 2400]) vert(x, 0, 1400); for (const x of [600, 1200, 1800]) vert(x, 0, 600); for (const x of [800, 1600]) vert(x, 800, 1400);
+    for (let i = 0; i < 6; i++) { const x = 90 + i % 3 * 160, y = 90 + (i > 2) * 180; for (const [a, b, c, d] of [[0, 0, 90, 0], [90, 0, 90, 60], [90, 60, 0, 60], [0, 60, 0, 0]]) reta('MOVEIS', x + a, y + b, x + c, y + d); }
+    for (const [n, x, y] of [['SALA 201', 300, 420], ['SALA 202', 900, 300], ['LABORATÓRIO', 1500, 300], ['COORDENAÇÃO', 2100, 300], ['CIRCULAÇÃO', 1200, 700], ['BIBLIOTECA', 400, 1100], ['AUDITÓRIO', 1200, 1100], ['SECRETARIA', 2000, 1100]]) o.push(0, 'TEXT', 8, 'TEXTO', 10, x, 20, -y, 11, x, 21, -y, 40, 30, 72, 1, 73, 2, 1, n);
+    return new File([[0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 5, 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES', ...o, 0, 'ENDSEC', 0, 'EOF'].join('\n')], 'exemplo.dxf');
+  }
   window.DEMO = {
+    planta,
     alterar() { APS[1].c5 = 149; congestionado = false; ultimaVar = 0; },
     posicao(p) { pos = p; ultimaVar = 0; },
     maquina: { fabricante: 'LENOVO', modelo: 'Simulado', placa: 'Placa simulada', driver: '1.0', driverData: null, suspeitos: [] },

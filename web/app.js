@@ -820,14 +820,21 @@
 
   function usarImagem(u) { if (!u) { imagem = null; return; } const i = new Image(); i.onload = () => { imagem = i; pintarTudo(); }; i.src = u; }
   $('#planta').addEventListener('click', () => $('#arqPlanta').click());
-  $('#arqPlanta').addEventListener('change', async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try {
-      const b = await createImageBitmap(f), k = Math.min(1, 1800 / b.width), c = document.createElement('canvas');
-      c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
-      editar(() => { P.planta = c.toDataURL('image/jpeg', .85); P.proporcao = c.height / c.width; }); usarImagem(P.planta);
-    } catch (_) { alert('Não consegui abrir essa imagem. Use JPG ou PNG; se a planta for PDF, tire uma captura de tela dela.'); }
-  });
+  $('#arqPlanta').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) abrirPlanta(f); });
+  $('#plantaExemplo').hidden = !DEMO; $('#plantaExemplo').addEventListener('click', () => abrirPlanta(DEMO.planta()));
+  function abrirPlanta(f) {
+    cancelarDesenho();
+    window.Importador.abrir(f, { temPontos: P.pontos.length + P.antenas.length > 0, temDesenho: P.paredes.length + P.salas.length > 0, aplicar: r => {
+      if (!(r.larguraM >= 3 && r.larguraM <= 300)) { alert(`Com esta escala o andar teria ${metros(r.larguraM)} de largura; o limite é de 3 a 300 m. Carregue de novo e ajuste a escala.`); return; }
+      concluirMedicao(); selecao = null; vista = { z: 1, x: 0, y: 0 };
+      editar(() => {
+        escalar(r.larguraM / P.larguraM); P.larguraM = r.larguraM; P.proporcao = r.proporcao; P.planta = r.planta;
+        if (r.substituir && (r.paredes.length || r.salas.length)) { P.paredes = []; P.salas = []; }
+        P.paredes.push(...r.paredes); P.salas.push(...r.salas.map(s => ({ id: novoId(), ...s })));
+      });
+      $('#largura').value = P.larguraM; usarImagem(P.planta);
+    } });
+  }
 
   // ---------- locais e andares ----------
   const localDe = id => I.locais.find(l => l.andares.some(a => a.id === id));

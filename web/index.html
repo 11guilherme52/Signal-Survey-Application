@@ -76,7 +76,8 @@
       <span class="cresce"></span>
       <label>Largura <input type="number" id="largura" min="3" max="300" step="1"> m</label>
       <button id="planta">Carregar planta</button>
-      <input type="file" id="arqPlanta" accept="image/*" hidden>
+      <input type="file" id="arqPlanta" accept="image/*,.pdf,.dxf,.dwg" hidden>
+      <button id="plantaExemplo" hidden>Planta de exemplo</button>
     </div>
     <p id="dica"></p>
     <div id="painel" hidden></div>
@@ -157,6 +158,44 @@
   </form>
 </dialog>
 
+<dialog id="dlgPlanta" class="grande">
+  <form method="dialog">
+    <h2 id="plTitulo">Conferir a planta</h2>
+    <p id="plStatus" role="status"></p>
+    <p id="plErro" class="alerta" role="alert" hidden></p>
+    <div id="plCorpo" hidden>
+      <div class="plDesenho">
+        <p class="nota">Em verde, as paredes reconhecidas. Clique em uma para tirar ou devolver; arraste para tirar todas de uma área, como o carimbo.</p>
+        <div id="plMoldura"><canvas id="plTela" aria-label="Planta com as paredes e salas reconhecidas"></canvas></div>
+      </div>
+      <div class="plLado">
+        <label class="campo" id="campoPagina">Página <select id="plPagina"></select></label>
+        <h3>Escala</h3>
+        <label class="campo"><span id="plRotLargura"></span> <input type="number" id="plLargura" min="3" max="280" step="any"> m</label>
+        <p id="plOrigem"></p>
+        <button type="button" id="plMedir" aria-pressed="false">Medir um trecho conhecido</button>
+        <p id="plAjudaMedir" class="nota" hidden>Clique nas duas pontas de algo que você sabe o tamanho.</p>
+        <div id="plDistancia" class="linha" hidden><label>Distância real <input type="number" id="plMetros" min="0.1" max="280" step="any"> m</label> <button type="button" id="plUsarMedida">Usar</button></div>
+        <h3>Paredes</h3>
+        <p id="plResumo" class="nota"></p>
+        <label class="campo">Ignorar pedaços menores que <input type="number" id="plMinimo" min="0.2" max="5" step="0.1" value="0.5"> m</label>
+        <label class="campo">Material de todas <select id="plMaterial"></select></label>
+        <details id="campoCamadas"><summary>Camadas do desenho</summary><div id="plCamadas" class="lista"></div></details>
+        <details id="campoSalas" open><summary id="plRotSalas"></summary><div id="plSalas" class="lista"></div></details>
+        <label class="chk"><input type="checkbox" id="plRecortar" checked> Recortar as margens da folha</label>
+        <label class="chk" id="campoSubstituir"><input type="checkbox" id="plSubstituir" checked> Substituir as paredes e salas atuais</label>
+        <p id="plAvisoPontos" class="alerta" hidden>Este andar já tem antenas ou pontos. Eles ficam na mesma posição relativa da imagem: confira depois de aplicar. Desfazer volta tudo.</p>
+      </div>
+    </div>
+    <menu>
+      <span class="cresce"></span>
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button value="imagem" id="plSoImagem" formnovalidate>Usar só a imagem</button>
+      <button value="ok" id="plOk" class="forte" formnovalidate>Aplicar ao mapa</button>
+    </menu>
+  </form>
+</dialog>
+
 <dialog id="dlgAlteracao">
   <form method="dialog">
     <h2>O que você alterou?</h2>
@@ -221,6 +260,8 @@
 
 <script src="diagnostico.js"></script>
 <script src="comparacao.js"></script>
+<script src="planta.js"></script>
+<script src="importar.js"></script>
 <script src="demo.js"></script>
 <script src="app.js"></script>
 </body>
