@@ -20,7 +20,7 @@ MAPA="${1:-../registros/2026-12-16/pontos-e-mapa.json}"
 })();
 </script>
 SEED
-  for f in diagnostico.js demo.js app.js; do echo '<script>'; cat "web/$f"; echo '</script>'; done
+  for f in diagnostico.js comparacao.js demo.js app.js; do echo '<script>'; cat "web/$f"; echo '</script>'; done
   echo '</body></html>'
 } > testes/previa.html
 wc -c testes/previa.html

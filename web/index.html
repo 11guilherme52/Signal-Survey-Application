@@ -41,6 +41,17 @@
   <div><span>Trocas de antena, 10 min</span><b id="mTrocas">–</b><small id="mTrocasSub"></small></div>
 </section>
 
+<section id="secTeste" aria-label="Alterações na rede">
+  <div id="testeTexto" role="status"></div>
+  <div class="linha" id="testeBotoes">
+    <button id="altSimular" hidden>Simular uma mudança de canal</button>
+    <button id="altFim" hidden>Concluir com o que já leu</button>
+    <button id="altParar" hidden>Cancelar teste</button>
+    <button id="altIgnorar" hidden>Não fui eu</button>
+    <button id="altNova" class="forte">Fiz uma alteração</button>
+  </div>
+</section>
+
 <main>
   <section id="secMapa">
     <div class="barra">
@@ -83,6 +94,11 @@
     <div id="achados"></div>
   </section>
 </main>
+
+<section id="secAlteracoes" hidden>
+  <h2>Histórico de alterações</h2>
+  <div id="listaAlteracoes"></div>
+</section>
 
 <section>
   <h2>Antenas ouvidas agora</h2>
@@ -141,6 +157,26 @@
   </form>
 </dialog>
 
+<dialog id="dlgAlteracao">
+  <form method="dialog">
+    <h2>O que você alterou?</h2>
+    <label class="campo" id="campoAltOrigem">Alteração <select id="altOrigem"></select></label>
+    <div id="altManual">
+      <label class="campo">Antena <select id="altAntena"></select></label>
+      <label class="campo">Tipo <select id="altTipo"></select></label>
+      <label class="campo">Quando <select id="altQuando">
+        <option value="0">Agora mesmo</option><option value="5">Há uns 5 minutos</option><option value="10">Há uns 10 minutos</option><option value="20">Há uns 20 minutos</option></select></label>
+    </div>
+    <label class="campo">Detalhe (opcional) <input id="altObs" maxlength="200" autocomplete="off" placeholder="Ex.: potência de 18 para 15 dBm"></label>
+    <p id="altPronto"></p>
+    <menu>
+      <span class="cresce"></span>
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button value="ok" id="altOk" class="forte">Registrar e testar</button>
+    </menu>
+  </form>
+</dialog>
+
 <dialog id="dlgSala">
   <form method="dialog">
     <h2>Nova sala</h2>
@@ -184,6 +220,7 @@
 </dialog>
 
 <script src="diagnostico.js"></script>
+<script src="comparacao.js"></script>
 <script src="demo.js"></script>
 <script src="app.js"></script>
 </body>

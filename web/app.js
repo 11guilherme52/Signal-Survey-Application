@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const $ = s => document.querySelector(s), D = window.Diag, DEMO = window.DEMO;
+  const $ = s => document.querySelector(s), D = window.Diag, C = window.Comparacao, DEMO = window.DEMO;
   // Nomes de rede vem de fora (qualquer vizinho escolhe o seu): sempre escapar.
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cor = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -9,7 +9,7 @@
   const dbm = v => Math.round(v) + ' dBm';
 
   const VAZIO = { v: 1, larguraM: 25, proporcao: 0.56, planta: null, paredes: [], salas: [], antenas: [], pontos: [], ssids: [], simular: {} };
-  const novoMapa = p => ({ ...VAZIO, paredes: [], antenas: [], pontos: [], ssids: [], simular: {}, ...(p || {}), salas: (p && p.salas) || [] });
+  const novoMapa = p => ({ ...VAZIO, paredes: [], antenas: [], pontos: [], ssids: [], simular: {}, ...(p || {}), salas: (p && p.salas) || [], alteracoes: C.limpar(p && p.alteracoes) });
   // I: lista de locais e andares. andarId: andar aberto. P: mapa desse andar, e so dele.
   let I = { aberto: null, locais: [] }, andarId = null, P = novoMapa(), maquina = {}, imagem = null;
   let amostras = [], eventos = [], historico = [], desde = 0, seq = -1, scans = [], vivos = [], conexao = null, relogio = 0, leitura = 'desligada';
@@ -17,6 +17,8 @@
   // Quadro. selecao: { tipo, o }. arrasto: o que o mouse esta movendo. previa: antena solta, esperando a resposta do usuario.
   let selecao = null, arrasto = null, previa = null, salaPts = [], espaco = false, ignorarClique = false;
   let vista = { z: 1, x: 0, y: 0 }, feitos = [], desfeitos = [];
+  // Alteracoes. varreduras: ultimos 35 min. andancas: periodos medindo pelo mapa, quando o notebook nao ficou parado.
+  let varreduras = [], andancas = [];
   const novaParede = { material: '', altura: null };
 
   // ---------- dados ----------
@@ -69,6 +71,7 @@
       conexao = amostras[amostras.length - 1] || null;
       if (e.varredura.seq !== seq && e.varredura.antenas.length) receberVarredura(e.varredura);
     }
+    andarTeste();
     avisar(falhaSalvar || e.erro || (DEMO ? 'Demonstração com dados simulados. Nada aqui foi medido e nada é salvo.' : leitura === 'gravacao' ? 'Reproduzindo leituras gravadas. Nada está sendo medido agora.' : ''), !falhaSalvar && !e.erro);
   }
   function receberVarredura(v) {
@@ -77,6 +80,8 @@
     scans.push({ t: v.t, rs }); scans = scans.slice(-3);
     vivos = juntar(scans);
     if (leitura === 'gravacao') return; // leitura gravada nao muda o mapa
+    if (!varreduras.length || varreduras[varreduras.length - 1].t < v.t) varreduras.push({ t: v.t, rs });
+    varreduras = varreduras.filter(x => v.t - x.t < 35 * 6e4);
     const sementes = new Set(P.ssids); if (conexao && conexao.ssid && !P.ssids.length) sementes.add(conexao.ssid);
     const casa = [...D.redesDaCasa(rs, sementes)];
     if (casa.length !== P.ssids.length) { P.ssids = casa; salvar(); }
@@ -102,6 +107,7 @@
 
   // ---------- medicao ----------
   function iniciarMedicao(p) {
+    if (emTeste()) { alert('Há um teste de alteração em andamento, e ele precisa do notebook parado. Espere terminar ou cancele o teste antes de medir pelo mapa.'); return; }
     if (leitura !== 'ligada') { alert(leitura === 'gravacao' ? 'Não dá para medir durante a reprodução de uma gravação.' : 'A leitura está desligada. Clique em "Iniciar leitura" antes de medir.'); return; }
     concluirMedicao();
     const n = P.pontos.reduce((m, q) => Math.max(m, +(/^Ponto (\d+)$/.exec(q.nome) || [])[1] || 0), 0) + 1;
@@ -114,6 +120,7 @@
       conexao: { trocas: eventos.filter(e => e.tipo === 'troca' && e.t >= medicao.ini).length, bssid: conexao && conexao.bssid, rssi: D.mediana(am.filter(a => a.rssi != null).map(a => a.rssi)) } };
   }
   function concluirMedicao() {
+    if (medicao) andancas = andancas.concat({ ini: medicao.ini, fim: relogio }).slice(-200);
     if (medicao && medicao.scans.length) { P.pontos.push(pontoDaMedicao()); salvar(); }
     medicao = null;
   }
@@ -370,7 +377,7 @@
   // ---------- ciclo ----------
   function pintarTudo() {
     if (!relogio || !andarId) return;
-    analisar(); pintarDiag(); pintarFaixa(); pintarTabelas(); pintarCamadas(); pintarMapa(); pintarLegenda(); pintarMedicao(); pintarPainel(); pintarGraficos();
+    analisar(); pintarDiag(); pintarFaixa(); pintarTabelas(); pintarCamadas(); pintarMapa(); pintarLegenda(); pintarMedicao(); pintarPainel(); pintarAlteracoes(); pintarGraficos();
     const bl = $("#leitura"); bl.textContent = leitura === "ligada" ? "Parar leitura" : "Iniciar leitura"; bl.className = leitura === "ligada" ? "" : "forte"; bl.hidden = !!DEMO || leitura === "gravacao";
   }
   async function ciclo() {
@@ -570,6 +577,7 @@
     const r = $('#dlgMover').returnValue, m = previa; previa = null;
     if (m && r === 'fisica') concluirMedicao(); // o que ja foi lido vale para o lugar antigo
     if (m && (r === 'corrigir' || r === 'fisica')) editar(() => { m.a.x = m.x; m.a.y = m.y; if (r === 'fisica') m.a.movidaEm = Math.max(relogio, Date.now()); });
+    if (m && r === 'fisica' && leitura === 'ligada' && !emTeste()) abrirAlteracao({ tipo: 'posicao', antena: m.a.id });
     else pintarTudo();
   });
 
@@ -626,9 +634,140 @@
     if (e.target.id === 'pExcluir') remover(selecao); else if (e.target.id === 'pAntena') abrirAntena(selecao.o);
   });
 
+  // ---------- alteracoes na rede ----------
+  // Fluxo: a leitura guarda o "antes" sozinha; a alteracao e registrada (ou percebida); espera a rede assentar; le o "depois"; compara.
+  const T = DEMO ? { antes: 3e5, assentar: 4e3, folga: 0, n: 20, varreduras: 4, limite: 12e5 } : { antes: 3e5, assentar: 6e4, folga: 6e4, n: 120, varreduras: 6, limite: 12e5 };
+  if (DEMO) { C.MIN.n = 15; C.MIN.varreduras = 2; }
+  const TIPOS = { canal: 'Canal', potencia: 'Potência', posicao: 'Posição da antena', ligar: 'Antena ligada, desligada ou nova', config: 'Configuração da controladora', cabo: 'Cabo, switch ou roteador', outra: 'Outra' };
+  const NIVEL_ALT = { melhorou: 'bom', piorou: 'critico', misto: 'atencao', igual: 'neutro', inconclusivo: 'atencao' };
+  const dispensadas = new Set(), abertas = new Map();
+  const emTeste = () => P.alteracoes.find(a => a.estado === 'testando') || null;
+  const fontes = () => ({ amostras, eventos, varreduras: varreduras.map(v => ({ t: v.t, rs: v.rs.map(r => ({ ...r, nossa: ehNossa(r) })) })) });
+  // Quem andou medindo saiu do lugar: so vale o que foi lido depois da ultima andanca.
+  const paradoDesde = () => medicao ? relogio : andancas.length ? andancas[andancas.length - 1].fim : 0;
+  // O "antes" comeca depois de a mudanca anterior assentar, registrada ou nao: senao misturaria duas situacoes.
+  function resumoAntes(fim) {
+    const ant = [...P.alteracoes.filter(a => a.t < fim).map(a => a.testeIni), ...vistas().filter(m => m.t < fim).map(m => m.t + T.assentar)];
+    return C.resumir(fontes(), Math.max(fim - T.antes, paradoDesde(), ...ant), fim);
+  }
+  // A alteracao explica as mudancas da propria antena (ou de todas, se nao foi em uma so) vistas perto da hora dela.
+  const explica = (a, m) => (!a.antenas.length || a.antenas.includes(m.antena)) && Math.abs(m.t - a.t) < 18e4 || a.mudancas.some(x => x.id === m.id && x.campo === m.campo && x.t === m.t);
+  const vistas = () => C.mudancas(varreduras, P.antenas);
+  // Mudancas percebidas e ainda sem registro, juntas por antena. Mostra a mais recente.
+  function percebidas() {
+    const g = {};
+    for (const m of vistas()) if (!dispensadas.has(C.chave(m)) && !P.alteracoes.some(a => explica(a, m) || a.outras.some(o => C.chave(o) === C.chave(m)))) (g[m.antena] = g[m.antena] || []).push(m);
+    return Object.values(g).map(l => { const u = l[l.length - 1].t; return l.filter(m => u - m.t < 18e4); }).sort((a, b) => b[b.length - 1].t - a[a.length - 1].t);
+  }
+  const resumoMudancas = l => [...new Set(l.map(m => m.nome))].map(n => `${n}: ${l.filter(m => m.nome === n).map(C.descrever).join(', ')}`).join('; ');
+
+  function andarTeste() {
+    const a = emTeste(); if (!a || leitura === 'gravacao') return;
+    let mudou = false;
+    for (const m of vistas()) {
+      if (m.t < a.t - 18e4 || a.mudancas.concat(a.outras).some(x => C.chave(x) === C.chave(m))) continue;
+      if (explica(a, m)) { a.mudancas.push(m); mudou = true; }
+      else if (m.t > a.antes.fim) { a.outras.push(m); mudou = true; } // antes disso, a outra ja estava no "antes"
+    }
+    const r = resumoDepois(a), pronto = (r.n >= T.n || (C.caiu(r) && r.total >= 2 * T.n)) && r.varreduras >= T.varreduras;
+    if (pronto || relogio - a.testeIni > T.limite) { concluirTeste(a, r); return; }
+    if (mudou) salvar();
+  }
+  const resumoDepois = a => C.resumir(fontes(), Math.max(a.testeIni, paradoDesde()), relogio);
+  function concluirTeste(a, r) {
+    a.estado = C.suficiente(r) ? 'pronto' : 'incompleto'; a.depois = a.estado === 'pronto' ? r : null;
+    abertas.set(a.id, true); salvar();
+  }
+
+  let altIni = null;
+  function abrirAlteracao(ini) {
+    if (emTeste()) return;
+    const ps = percebidas(); altIni = { ps, agora: relogio };
+    const manual = ini || !ps.length;
+    $('#altOrigem').innerHTML = ps.map((l, i) => `<option value="${i}">${esc(resumoMudancas(l))} (visto às ${hora(l[l.length - 1].t)})</option>`).join('') + '<option value="">Outra alteração</option>';
+    $('#altOrigem').value = manual ? '' : '0'; $('#campoAltOrigem').hidden = !ps.length;
+    $('#altAntena').innerHTML = '<option value="">Nenhuma em especial</option>' + P.antenas.map(a => `<option value="${esc(a.id)}">${esc(a.nome)}</option>`).join('');
+    $('#altTipo').innerHTML = Object.entries(TIPOS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+    $('#altAntena').value = ini && ini.antena || ''; $('#altTipo').value = ini && ini.tipo || 'canal'; $('#altQuando').value = '0'; $('#altObs').value = '';
+    ajustarAlteracao(); $('#dlgAlteracao').returnValue = ''; $('#dlgAlteracao').showModal();
+  }
+  // Momento da alteracao, fim do "antes" e comeco do "depois".
+  function momentos() {
+    const l = altIni.ps[$('#altOrigem').value];
+    if (l) return { l, t: l[0].t, fim: l[0].tAntes, ini: l[l.length - 1].t + T.assentar };
+    const min = +$('#altQuando').value, t = altIni.agora - min * 6e4, margem = min ? 12e4 : 0; // hora aproximada: folga maior dos dois lados
+    return { l: null, t, fim: t - Math.max(T.folga, margem), ini: t + Math.max(T.assentar, margem) };
+  }
+  function ajustarAlteracao() {
+    const m = momentos(), r = resumoAntes(m.fim), ok = C.suficiente(r);
+    altIni.antes = ok ? r : null; $('#altManual').hidden = !!m.l;
+    $('#altPronto').textContent = leitura !== 'ligada' ? 'A leitura está desligada. A alteração fica no histórico, sem comparação automática.'
+      : ok ? `O "antes" já está guardado (${r.n} leituras válidas). Deixe o notebook parado neste mesmo lugar: o teste leva cerca de ${DEMO ? '30 segundos' : '5 minutos'} e termina sozinho.`
+      : 'Não há leitura suficiente de antes da alteração neste lugar. Ela fica no histórico, sem comparação automática. Na próxima vez, deixe a leitura ligada uns 5 minutos, com o notebook parado, antes de alterar.';
+    $('#altOk').textContent = ok && leitura === 'ligada' ? 'Registrar e testar' : 'Registrar';
+  }
+  for (const s of ['#altOrigem', '#altQuando']) $(s).addEventListener('change', ajustarAlteracao);
+  $('#dlgAlteracao').addEventListener('close', () => {
+    const i = altIni; if (!i || $('#dlgAlteracao').returnValue !== 'ok') { altIni = null; return; }
+    const m = momentos(), testar = i.antes && leitura === 'ligada'; altIni = null;
+    const ids = m.l ? [m.l[0].antena] : $('#altAntena').value ? [$('#altAntena').value] : [], ants = P.antenas.filter(a => ids.includes(a.id));
+    const a = { id: novoId(), t: m.t, tipo: m.l ? m.l[0].campo : $('#altTipo').value, alvo: ants.map(x => x.nome).join(', '), antenas: ids, radios: ants.flatMap(x => x.radios), obs: $('#altObs').value.trim(),
+      mudancas: m.l || [], outras: [], modelo: maquina.modelo || '', antes: i.antes, depois: null, testeIni: m.ini, estado: testar ? 'testando' : 'semAntes' };
+    P.alteracoes.push(a); P.alteracoes.sort((x, y) => x.t - y.t); abertas.set(a.id, true);
+    concluirMedicao(); salvar(); andarTeste(); pintarTudo();
+  });
+  $('#altNova').addEventListener('click', () => abrirAlteracao());
+  $('#altIgnorar').addEventListener('click', () => { for (const m of percebidas()[0] || []) dispensadas.add(C.chave(m)); pintarTudo(); });
+  $('#altParar').addEventListener('click', () => { const a = emTeste(); if (a) { a.estado = 'incompleto'; salvar(); pintarTudo(); } });
+  $('#altFim').addEventListener('click', () => { const a = emTeste(); if (a) { concluirTeste(a, resumoDepois(a)); pintarTudo(); } });
+  $('#altSimular').addEventListener('click', () => { DEMO.alterar(); $('#altSimular').disabled = true; });
+
+  const data = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const tituloAlt = a => (a.alvo ? a.alvo + ': ' : '') + (a.mudancas.length ? (a.alvo ? a.mudancas.map(C.descrever).join(', ') : resumoMudancas(a.mudancas)) : (TIPOS[a.tipo] || 'Alteração').toLowerCase());
+  function htmlAlteracao(a, i) {
+    const l = P.alteracoes, r = a.antes && a.depois ? C.comparar(a.antes, a.depois, a) : null, ultima = i === l.length - 1;
+    const ps = P.pontos.map(p => ({ ...p, radios: p.radios.map(x => ({ ...x, nossa: ehNossa(x) })) })), lg = C.lugares(ps, a.t, i ? l[i - 1].t : 0, ultima ? Infinity : l[i + 1].t);
+    const nivel = r ? NIVEL_ALT[r.id] : 'neutro', nome = r ? r.titulo.split(':')[0] : a.estado === 'testando' ? 'Testando' : a.estado === 'semAntes' ? 'Sem leitura de antes' : 'Teste incompleto';
+    const ef = { 1: 'melhor', '-1': 'pior', 0: '' }, b = lg.filter(x => x.efeito > 0).length, p = lg.filter(x => x.efeito < 0).length;
+    let h = `<details class="alteracao" data-alt="${esc(a.id)}" ${abertas.get(a.id) ? 'open' : ''}><summary><b>${esc(tituloAlt(a))}</b><span class="nivel ${nivel}"><i></i>${esc(nome)}</span> <small>${data(a.t)}</small></summary><div class="corpo">`;
+    if (a.obs) h += `<p>${esc(a.obs)}</p>`;
+    if (r) h += `<p><b>${esc(r.titulo)}.</b> ${esc(r.texto)}</p><p><b>O que fazer:</b> ${esc(r.acao)}</p>${r.avisos.map(x => `<p>${esc(x)}</p>`).join('')}
+      <div class="rola"><table><tr><th>Neste lugar</th><th>Antes</th><th>Depois</th><th></th></tr>${r.linhas.map(x => `<tr><td>${esc(x.nome)}${x.nota ? `<small>${esc(x.nota)}</small>` : ''}</td><td class="num">${esc(x.antes)}</td><td class="num">${esc(x.depois)}</td><td class="ef${x.efeito}">${ef[x.efeito]}</td></tr>`).join('')}</table></div>`;
+    else if (a.estado === 'incompleto') h += '<p>O teste terminou sem leituras suficientes para comparar.</p>';
+    else if (a.estado === 'semAntes') h += '<p>Não havia leitura de antes. Dá para comparar medindo de novo, no mapa, os pontos que já existiam.</p>';
+    if (lg.length) h += `<div class="rola"><table><tr><th>No mapa: ${lg.length} lugar(es), ${b} melhor(es), ${p} pior(es)</th><th>Antes</th><th>Depois</th><th></th></tr>${lg.slice(0, 40).map(x => `<tr><td>${esc(comSala(x.ponto))}<small>melhor 5 GHz${x.folgaAntes != null && x.folgaDepois != null ? `; folga no canal de ${Math.round(x.folgaAntes)} para ${Math.round(x.folgaDepois)} dB` : ''}</small></td><td class="num">${dbm(x.antes)}</td><td class="num">${dbm(x.depois)}</td><td class="ef${x.efeito}">${ef[x.efeito]}</td></tr>`).join('')}</table></div>`;
+    else if (ultima && a.estado !== 'testando' && P.pontos.some(q => q.t <= a.t)) h += '<p>Para comparar outros lugares, meça de novo os pontos do mapa com este mesmo notebook.</p>';
+    return h + `<div class="linha">${ultima && a.antes && a.estado !== 'testando' && leitura === 'ligada' && a.modelo === (maquina.modelo || '') ? '<button data-retestar>Testar de novo</button>' : ''}<button data-xalt>Excluir registro</button></div></div></details>`;
+  }
+  function pintarAlteracoes() {
+    const a = emTeste(), ps = a ? [] : percebidas(), off = leitura !== 'ligada'; let h;
+    const r = a && resumoDepois(a), espera = a ? Math.ceil((a.testeIni - relogio) / 1000) : 0;
+    if (a) {
+      const f = Math.min(1, Math.max(r.n / T.n, C.caiu(r) ? r.total / T.n / 2 : 0), r.varreduras / T.varreduras);
+      h = `<b>Testando: ${esc(tituloAlt(a))}</b>${off ? '<small>Pausado: a leitura está desligada.</small>' : espera > 0 ? `<small>Esperando a rede assentar (${espera} s). Deixe o notebook parado.</small>` : `<progress max="100" value="${Math.round(f * 100)}" aria-label="Andamento do teste"></progress><small>${Math.round(f * 100)}%. Deixe o notebook parado no mesmo lugar e não altere mais nada.</small>`}`;
+    } else if (ps.length) h = `<b>Mudança percebida em ${esc(resumoMudancas(ps[0]))}</b><small>Vista às ${hora(ps[0][ps[0].length - 1].t)}. Se foi você, registre para comparar antes e depois.</small>`;
+    else {
+      const s = off ? null : resumoAntes(relogio);
+      h = `<b>Mexeu na rede? Registre e veja se melhorou</b><small>${off ? 'Inicie a leitura e deixe o notebook parado uns 5 minutos antes de alterar.' : C.suficiente(s) ? 'O "antes" deste lugar está guardado: pode alterar quando quiser. Uma alteração por vez.' : 'Guardando como a rede está agora. Deixe o notebook parado; aviso quando puder alterar.'}</small>`;
+    }
+    trocarHtml($('#testeTexto'), h);
+    $('#altNova').hidden = !!a || leitura === 'gravacao'; $('#altNova').textContent = ps.length ? 'Fui eu: comparar' : 'Fiz uma alteração'; $('#altIgnorar').hidden = !ps.length;
+    $('#altParar').hidden = !a; $('#altFim').hidden = !a || !C.suficiente(r); $('#altSimular').hidden = !DEMO || !!a || $('#altSimular').disabled;
+    $('#secAlteracoes').hidden = !P.alteracoes.length;
+    trocarHtml($('#listaAlteracoes'), P.alteracoes.map(htmlAlteracao).reverse().join(''));
+  }
+  $('#listaAlteracoes').addEventListener('toggle', e => { if (e.target.dataset.alt) abertas.set(e.target.dataset.alt, e.target.open); }, true);
+  $('#listaAlteracoes').addEventListener('click', e => {
+    const d = e.target.closest('[data-alt]'), a = d && P.alteracoes.find(x => x.id === d.dataset.alt); if (!a) return;
+    if ('retestar' in e.target.dataset) { if (emTeste()) return; concluirMedicao(); a.estado = 'testando'; a.depois = null; a.testeIni = relogio + 3e3; }
+    else if ('xalt' in e.target.dataset) { if (!confirm('Excluir este registro do histórico? A rede e o mapa não mudam.')) return; P.alteracoes = P.alteracoes.filter(x => x !== a); for (const m of a.mudancas.concat(a.outras)) dispensadas.add(C.chave(m)); }
+    else return;
+    salvar(); pintarTudo();
+  });
+
   // ---------- teclado ----------
   // Enter confirma o dialogo. Sem isto o navegador aciona o primeiro botao, que e Remover ou Cancelar.
-  for (const d of ['#dlgAntena', '#dlgSala', '#dlgNovo']) $(d).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $(d + ' menu .forte').click(); } });
+  for (const d of ['#dlgAntena', '#dlgSala', '#dlgNovo', '#dlgAlteracao']) $(d).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $(d + ' menu .forte').click(); } });
   addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]')) return;
     const campo = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName), k = e.key.toLowerCase();
@@ -772,6 +911,7 @@
       && (n.salas == null || (lista(n.salas) && n.salas.every(s => s && typeof s.nome === 'string' && lista(s.pts) && s.pts.length >= 3 && s.pts.every(q => num(q, 'x', 'y')))))
       && n.antenas.every(a => num(a, 'x', 'y') && (a.movidaEm == null || num(a, 'movidaEm')) && typeof a.nome === 'string' && lista(a.radios) && a.radios.every(radio))
       && n.pontos.every(p => num(p, 'x', 'y', 't') && typeof p.nome === 'string' && lista(p.radios) && p.radios.every(r => radio(r.id) && num(r, 'canal', 'rssi', 'largura') && lista(r.ssids)));
+    if (ok) n.alteracoes = C.limpar(n.alteracoes).map(a => a.estado === 'testando' ? { ...a, estado: 'incompleto' } : a); // teste de outro computador nao continua aqui
     if (!ok) throw new Error('Esse arquivo não é uma exportação do Mapa Wi-Fi ou está danificado.');
     return n;
   }

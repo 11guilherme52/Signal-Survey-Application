@@ -119,7 +119,7 @@ with sync_playwright() as pw:
     pg.click('#zoom'); conferir('botao do zoom mostra o andar inteiro', texto('#zoom') == '100%')
 
     for _ in range(40): pg.keyboard.press('Control+z')
-    conferir('desfazer tudo devolve o mapa original', {**salvo(), 'salas': 0} == {**MAPA, 'salas': 0} and salvo()['salas'] == [], salvo())
+    conferir('desfazer tudo devolve o mapa original', {**MAPA, 'salas': [], 'alteracoes': []} == salvo(), salvo())
     conferir('desfazer fica desligado no fim', pg.locator('#desfazer').is_disabled())
 
     # Enter em outros dialogos

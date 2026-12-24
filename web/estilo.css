@@ -134,3 +134,19 @@ button:disabled:hover { border-color: var(--linha); }
 .escolhas b, .escolhas small { display: block; }
 .escolhas small { color: var(--texto2); font-size: 13px; }
 @media print { #painel { display: none !important; } }
+
+/* Alteracoes */
+#secTeste { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
+#testeTexto { flex: 1 1 340px; } #testeTexto b { display: block; } #testeTexto small { color: var(--texto2); font-size: 13px; }
+progress { display: block; width: 100%; max-width: 420px; height: 8px; margin: 8px 0 4px; accent-color: var(--acao); }
+#altPronto { color: var(--texto2); font-size: 14px; }
+.alteracao { border-top: 1px solid var(--linha); padding: 10px 0; }
+.alteracao:first-child { border: 0; }
+.alteracao summary { cursor: pointer; }
+.alteracao summary b { margin-right: 8px; } .alteracao summary small { color: var(--texto2); }
+.alteracao .corpo { padding: 8px 0 4px 18px; } .alteracao .corpo > p { font-size: 14px; margin-bottom: 6px; }
+.alteracao table { max-width: 760px; }
+.nivel.bom i { background: var(--bom); } .nivel.neutro i { background: var(--texto2); }
+.ef1 { color: var(--efBom); font-weight: 600; } .ef-1 { color: var(--critico); font-weight: 600; }
+:root { --efBom: #08761a; } @media (prefers-color-scheme: dark) { :root { --efBom: #3ccb52; } .ef-1 { color: #ff7b7c; } }
+@media print { #secTeste, .alteracao button { display: none !important; } }

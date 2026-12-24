@@ -1,8 +1,8 @@
-# Mapa Wi-Fi para desktop: etapas 1 e 2
+# Mapa Wi-Fi para desktop: etapas 1 a 3
 
 ## Situação em 23/12/2026
 
-Etapa 2 (Quadro) programada e testada no navegador, com servidor simulado (`testes/quadro.py`). Falta conferir dentro do `MapaWifi.exe`, que segue parado no bloqueio do antivírus, e redesenhar o piso real da faculdade.
+Etapas 2 (Quadro) e 3 (Alterações) programadas e testadas no navegador, com rede simulada (`testes/quadro.py` e `testes/alteracoes.py`). Falta conferir dentro do `MapaWifi.exe`, que segue parado no bloqueio do antivírus, redesenhar o piso real da faculdade e repetir um ajuste real da rede.
 
 A tabela abaixo é da etapa 1, sem mudança desde 16/12.
 
@@ -39,8 +39,20 @@ Próximo passo: o TI confirmar o bloqueio e autorizar o programa. Não recompila
 - O formato do mapa continua `v: 1`: mapas da etapa 1 abrem sem conversão.
 - Corrigido: Enter no nome da antena acionava "Remover", e ao criar andar acionava "Cancelar".
 
+## Alterações (etapa 3)
+
+- **Antes:** com a leitura ligada, o aplicativo guarda sozinho os últimos 5 minutos. Vale só com o notebook parado e depois de a alteração anterior assentar.
+- **Aviso automático:** mudança de canal (2.4 e 5 GHz) ou de potência (5 GHz, 3 dB ou mais) em antena do mapa é percebida pela varredura. O resto se registra em "Fiz uma alteração".
+- **Depois:** espera 1 minuto, junta 120 leituras válidas e 6 varreduras (cerca de 5 minutos) e compara. Desiste em 20 minutos.
+- **Fora da conta:** pings durante varredura, notebook suspenso e Wi-Fi desligado (40 s ou mais sem conexão e sem nenhuma antena ouvida).
+- **Inconclusivo:** quando as antenas não alteradas também mudaram de sinal (o notebook saiu do lugar) ou quando outra antena mudou durante o teste.
+- **Limites** em `comparacao.js`: diferenças pequenas ou dentro do acaso não contam, nem sinal que era e continua bom (-67 dBm ou mais). São valores de partida, a calibrar com ajustes reais.
+- **No mapa:** pontos medidos de novo a até 1,5 m, com o mesmo modelo de notebook, entram na comparação de cada alteração.
+- O histórico fica no próprio mapa (`alteracoes`), só com os resumos.
+
 ## Testes
 
+- `python testes/alteracoes.py [pasta de capturas]` testa as Alterações com o relógio acelerado (cerca de 5 minutos).
 - `python testes/quadro.py [pasta de capturas]` testa o Quadro na tela real (precisa de `pip install playwright` e `playwright install chromium`).
 - `testes\dados.ps1 -Mapa <mapa.json> -Pasta <pasta vazia>` testa a gravação.
 - `testes\montar.sh` monta `tela.html`. Antes, crie `mapa-teste.js` com `window.MAPA_TESTE = <conteúdo do mapa>;`.

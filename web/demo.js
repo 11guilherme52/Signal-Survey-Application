@@ -20,21 +20,23 @@
     bssid: (b5 ? ap.m5 : ap.m2) + i, ssid, rssi: sinal(ap, p, b5), canal: b5 ? ap.c5 : ap.c2, banda: b5 ? '5' : '2.4', largura: 20, padrao: '802.11ac',
     txPower: b5 ? 15 : 12, utilizacao: b5 ? 14 : 62, estacoes: 3, taxaMinima: b5 ? 18 : 1, k: true, v: true, r: false
   })))).filter(b => b.rssi > -92);
-  function passo() {
-    const t = Date.now();
+  let congestionado = true; // Recepcao e Comercial no mesmo canal: some com DEMO.alterar()
+  function passo(quando) {
+    const t = quando || Date.now();
     if (t - ultimaVar > 3000) { antenas = varrer(pos); seq++; ultimaVar = t; }
     const c = antenas.filter(b => b.banda === '5' && b.ssid === REDES[0]).sort((a, b) => b.rssi - a.rssi);
     const novo = c[1] && c[0].rssi - c[1].rssi < 3 && Math.random() < .03 ? c[1] : con && c.find(x => x.bssid === con.bssid && x.rssi > c[0].rssi - 8) || c[0];
     if (con && novo.bssid !== con.bssid) ev.push({ t, tipo: 'troca', de: con.bssid, para: novo.bssid, rssi: novo.rssi });
     con = novo;
-    am.push({ t, ssid: con.ssid, bssid: con.bssid, rssi: Math.round(con.rssi + ruido(2)), canal: con.canal, rx: 86.7, tx: 86.7, gw: Math.random() < .02 ? null : Math.round(4 + Math.random() * 9), net: Math.round(18 + Math.random() * 12), varrendo: false });
+    am.push({ t, ssid: con.ssid, bssid: con.bssid, rssi: Math.round(con.rssi + ruido(2)), canal: con.canal, rx: 86.7, tx: 86.7, gw: Math.random() < (congestionado ? .12 : .005) ? null : Math.round((congestionado ? 14 : 4) + Math.random() * 9), net: Math.round((congestionado ? 28 : 18) + Math.random() * 12), varrendo: false });
     if (am.length > 600) am.shift();
   }
-  for (let i = 0; i < 3; i++) passo();
-  setInterval(passo, 1000);
+  for (let i = 240; i >= 0; i--) passo(Date.now() - i * 1000); // abre ja com 4 minutos de leitura
+  setInterval(() => passo(), 1000);
   const pt = (x, y, nome, fab, delta) => ({ x, y, nome, fab, delta: delta || 0 });
   const lista = [pt(5, 3, 'Balcão', 'LENOVO'), pt(7, 7, 'Entre as duas', 'LENOVO'), pt(12, 9, 'Mesas', 'LENOVO'), pt(18, 4, 'Copa', 'LENOVO'), pt(21, 12, 'Cozinha', 'LENOVO'), pt(7, 7.5, 'Entre as duas (Dell)', 'Dell Inc.', -8)];
   window.DEMO = {
+    alterar() { APS[1].c5 = 149; congestionado = false; ultimaVar = 0; },
     posicao(p) { pos = p; ultimaVar = 0; },
     maquina: { fabricante: 'LENOVO', modelo: 'Simulado', placa: 'Placa simulada', driver: '1.0', driverData: null, suspeitos: [] },
     projeto() {

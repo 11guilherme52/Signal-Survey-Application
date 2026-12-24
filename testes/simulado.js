@@ -9,6 +9,8 @@
   window.fetch = async (u, o) => {
     const x = new URL(u, 'http://t/'), p = x.pathname, a = x.searchParams.get('andar'), post = o && o.method === 'POST';
     if (post) SIM.pedidos.push([p, a]);
+    if (p === '/api/estado' && SIM.estado) return json(SIM.estado(+x.searchParams.get('desde')));
+    if (p === '/api/leitura') { if (SIM.ligar) SIM.ligar(JSON.parse(o.body).ligar); return json({ ok: true }); }
     if (p === '/api/estado') return json({ agora: 1797428860770, leitura: 'desligada', amostras: [], varredura: { seq: 0, t: 0, antenas: [] }, eventos: [], historico: [], gateway: null, erro: null });
     if (p === '/api/maquina') return json({ fabricante: 'TESTE', modelo: 'x', placa: 'simulada', driver: '1', driverData: null, suspeitos: [] });
     if (p === '/api/projeto' && post) { if (SIM.falhar) return new Response('disco cheio', { status: 500 }); const l = dono(a); contar(l.andares.find(y => y.id === a), o.body); arq[a] = o.body; return json({ ok: true }); }
