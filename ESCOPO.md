@@ -1,6 +1,6 @@
 # Aplicativo Mapa Wi-Fi para desktop: proposta de escopo
 
-Situação em 23/12/2026: etapas 1 a 4 programadas. O antivírus da empresa bloqueou o programa em 16/12, e as etapas 2 a 4 só foram testadas no navegador. Veja LEIA-ME.md.
+Situação em 23/12/2026: etapas 1 a 4 e 6 programadas; falta a 5 (IA opcional). O antivírus da empresa bloqueou o programa em 16/12, e tudo desde a etapa 2 só foi testado no navegador. Veja LEIA-ME.md.
 
 ## Objetivo
 

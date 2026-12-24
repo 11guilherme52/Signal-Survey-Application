@@ -136,11 +136,14 @@
   }
   const salaDe = p => p.x == null ? null : [...P.salas].reverse().find(s => D.dentro(p, s.pts)) || null;
   const comSala = p => { const s = salaDe(p); return s ? `${p.nome} (${s.nome})` : p.nome; };
-  function analisar() {
+  const analisar = () => { resultado = diagnostico(true); };
+  // aoVivo false: so o que foi medido no mapa. E o que vai para o relatorio, que descreve o andar e nao o instante.
+  function diagnostico(aoVivo) {
     const quando = t => new Date(t).toLocaleString('pt-BR', { ...(relogio - t > 432e5 ? { day: '2-digit', month: '2-digit' } : {}), hour: '2-digit', minute: '2-digit' });
     const todos = locais(), antigos = todos.filter(p => p.antigo).map(p => ({ ...p, nome: comSala(p) })), ls = todos.filter(p => !p.antigo).map(p => ({ ...p, nome: `${comSala(p)}, ${quando(p.t)}` }));
-    if (vivos.length) ls.push({ nome: 'Aqui, agora', aoVivo: true, maquina, radios: preparar(vivos), x: medicao ? medicao.x : null, y: medicao ? medicao.y : null });
-    resultado = D.diagnosticar({ locais: ls, antigos, antenas: P.antenas, paredes: P.paredes, conexao, amostras: leitura === "desligada" ? [] : amostras, eventos, historico, maquina, agora: relogio, nome: nomeRadio, desligada: leitura === "desligada" });
+    if (aoVivo && vivos.length) ls.push({ nome: 'Aqui, agora', aoVivo: true, maquina, radios: preparar(vivos), x: medicao ? medicao.x : null, y: medicao ? medicao.y : null });
+    if (!aoVivo) return D.diagnosticar({ locais: ls, antigos, antenas: P.antenas, paredes: P.paredes, conexao: null, amostras: [], eventos: [], historico: [], maquina, agora: relogio, nome: nomeRadio, desligada: true });
+    return D.diagnosticar({ locais: ls, antigos, antenas: P.antenas, paredes: P.paredes, conexao, amostras: leitura === "desligada" ? [] : amostras, eventos, historico, maquina, agora: relogio, nome: nomeRadio, desligada: leitura === "desligada" });
   }
   const NIVEL = { critico: 'Crítico', serio: 'Sério', atencao: 'Atenção', info: 'Informação' };
   function trocarHtml(el, h) { if (el._h !== h) { el._h = h; el.innerHTML = h; } }
@@ -193,7 +196,7 @@
   }
 
   // ---------- mapa ----------
-  const cv = $('#mapa'), cx = cv.getContext('2d');
+  const cv = $('#mapa'); let cx = cv.getContext('2d'); // cx muda so durante fotoDoMapa
   let esc_ = 1; // px por metro
   const FAIXAS = {
     sinal: [[-67, '--bom', '-67 dBm ou mais: bom'], [-72, '--atencao', '-72 a -67: razoável'], [-78, '--serio', '-78 a -72: fraco'], [-999, '--critico', 'abaixo de -78: crítico']],
@@ -249,9 +252,12 @@
     const w = cv.clientWidth, h = Math.round(w * P.proporcao), dpr = devicePixelRatio || 1;
     if (!w) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
+    $('#zoom').textContent = Math.round(vista.z * 100) + '%';
+    desenharMapa(w, h, dpr, locais());
+  }
+  function desenharMapa(w, h, dpr, medidos) {
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); esc_ = w / P.larguraM * vista.z; prenderVista();
     const W = w * vista.z, H = h * vista.z, ox = vista.x * esc_, oy = vista.y * esc_;
-    $('#zoom').textContent = Math.round(vista.z * 100) + '%';
     cx.fillStyle = cor('--sup'); cx.fillRect(0, 0, w, h);
     cx.translate(-ox, -oy); // daqui em diante, coordenada = metros * esc_
     if (imagem) { cx.fillStyle = '#fff'; cx.fillRect(ox, oy, w, h); cx.drawImage(imagem, 0, 0, W, H); }
@@ -262,7 +268,7 @@
       for (let m = Math.max(g, Math.floor(vista.y / g) * g); m * esc_ < Math.min(H, oy + h); m += g) { const y = Math.round(m * esc_) + .5; cx.moveTo(ox, y); cx.lineTo(ox + w, y); }
       cx.stroke();
     }
-    const pts = locais().map(p => ({ ...p, v: valor(p) })).filter(p => p.v != null), sel = selecao && selecao.o;
+    const pts = medidos.map(p => ({ ...p, v: valor(p) })).filter(p => p.v != null), sel = selecao && selecao.o;
     pintarCalor(pts.filter(p => !p.antigo), pts.filter(p => p.antigo), w, h); // sem cor onde o ponto mais perto e antigo
     P.salas.forEach(s => pintarSala(s, s === sel));
     P.paredes.forEach(p => pintarParede(p, p === sel));
@@ -311,6 +317,16 @@
       cx.strokeStyle = cor('--acao'); cx.lineWidth = 3; cx.beginPath(); cx.arc(x, y, 12, 0, 7); cx.stroke();
     }
     if (![P.pontos, P.antenas, P.paredes, P.salas].some(l => l.length) && !medicao && !imagem && !paredeIni && !rasc) { cx.font = '14px "Segoe UI", sans-serif'; texto('Carregue a planta ou desenhe as paredes.', W / 2, H / 2 - 12); texto('Depois clique onde você está para medir.', W / 2, H / 2 + 12); }
+  }
+  // Desenha o andar inteiro em uma imagem, em tema claro, sem mexer na tela. pontos: quais medicoes mostrar.
+  function fotoDoMapa(cam, pontos, larg = 1000) {
+    const antes = { cx, esc_, vista, camada, selecao, arrasto, previa, paredeIni, salaPts, medicao }, raiz = document.documentElement, c = document.createElement('canvas'), h = Math.round(larg * P.proporcao);
+    c.width = larg * 2; c.height = h * 2;
+    try {
+      raiz.classList.add('claro'); cx = c.getContext('2d'); vista = { z: 1, x: 0, y: 0 }; camada = cam; selecao = arrasto = previa = paredeIni = medicao = null; salaPts = [];
+      desenharMapa(larg, h, 2, pontos);
+    } finally { raiz.classList.remove('claro'); ({ cx, esc_, vista, camada, selecao, arrasto, previa, paredeIni, salaPts, medicao } = antes); }
+    return c;
   }
   function pintarLegenda() {
     const naTela = locais().filter(p => P.pontos.some(q => q.id === p.id)), velhos = naTela.filter(p => p.antigo).length;
@@ -724,12 +740,12 @@
 
   const data = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const tituloAlt = a => (a.alvo ? a.alvo + ': ' : '') + (a.mudancas.length ? (a.alvo ? a.mudancas.map(C.descrever).join(', ') : resumoMudancas(a.mudancas)) : (TIPOS[a.tipo] || 'Alteração').toLowerCase());
-  function htmlAlteracao(a, i) {
+  function corpoAlteracao(a, i) {
     const l = P.alteracoes, r = a.antes && a.depois ? C.comparar(a.antes, a.depois, a) : null, ultima = i === l.length - 1;
     const ps = P.pontos.map(p => ({ ...p, radios: p.radios.map(x => ({ ...x, nossa: ehNossa(x) })) })), lg = C.lugares(ps, a.t, i ? l[i - 1].t : 0, ultima ? Infinity : l[i + 1].t);
     const nivel = r ? NIVEL_ALT[r.id] : 'neutro', nome = r ? r.titulo.split(':')[0] : a.estado === 'testando' ? 'Testando' : a.estado === 'semAntes' ? 'Sem leitura de antes' : 'Teste incompleto';
     const ef = { 1: 'melhor', '-1': 'pior', 0: '' }, b = lg.filter(x => x.efeito > 0).length, p = lg.filter(x => x.efeito < 0).length;
-    let h = `<details class="alteracao" data-alt="${esc(a.id)}" ${abertas.get(a.id) ? 'open' : ''}><summary><b>${esc(tituloAlt(a))}</b><span class="nivel ${nivel}"><i></i>${esc(nome)}</span> <small>${data(a.t)}</small></summary><div class="corpo">`;
+    let h = '';
     if (a.obs) h += `<p>${esc(a.obs)}</p>`;
     if (r) h += `<p><b>${esc(r.titulo)}.</b> ${esc(r.texto)}</p><p><b>O que fazer:</b> ${esc(r.acao)}</p>${r.avisos.map(x => `<p>${esc(x)}</p>`).join('')}
       <div class="rola"><table><tr><th>Neste lugar</th><th>Antes</th><th>Depois</th><th></th></tr>${r.linhas.map(x => `<tr><td>${esc(x.nome)}${x.nota ? `<small>${esc(x.nota)}</small>` : ''}</td><td class="num">${esc(x.antes)}</td><td class="num">${esc(x.depois)}</td><td class="ef${x.efeito}">${ef[x.efeito]}</td></tr>`).join('')}</table></div>`;
@@ -737,7 +753,11 @@
     else if (a.estado === 'semAntes') h += '<p>Não havia leitura de antes. Dá para comparar medindo de novo, no mapa, os pontos que já existiam.</p>';
     if (lg.length) h += `<div class="rola"><table><tr><th>No mapa: ${lg.length} lugar(es), ${b} melhor(es), ${p} pior(es)</th><th>Antes</th><th>Depois</th><th></th></tr>${lg.slice(0, 40).map(x => `<tr><td>${esc(comSala(x.ponto))}<small>melhor 5 GHz${x.folgaAntes != null && x.folgaDepois != null ? `; folga no canal de ${Math.round(x.folgaAntes)} para ${Math.round(x.folgaDepois)} dB` : ''}</small></td><td class="num">${dbm(x.antes)}</td><td class="num">${dbm(x.depois)}</td><td class="ef${x.efeito}">${ef[x.efeito]}</td></tr>`).join('')}</table></div>`;
     else if (ultima && a.estado !== 'testando' && P.pontos.some(q => q.t <= a.t)) h += '<p>Para comparar outros lugares, meça de novo os pontos do mapa com este mesmo notebook.</p>';
-    return h + `<div class="linha">${ultima && a.antes && a.estado !== 'testando' && leitura === 'ligada' && a.modelo === (maquina.modelo || '') ? '<button data-retestar>Testar de novo</button>' : ''}<button data-xalt>Excluir registro</button></div></div></details>`;
+    return { html: h, nivel, nome, ultima, lugares: lg };
+  }
+  function htmlAlteracao(a, i) {
+    const { html, nivel, nome, ultima } = corpoAlteracao(a, i);
+    return `<details class="alteracao" data-alt="${esc(a.id)}" ${abertas.get(a.id) ? 'open' : ''}><summary><b>${esc(tituloAlt(a))}</b><span class="nivel ${nivel}"><i></i>${esc(nome)}</span> <small>${data(a.t)}</small></summary><div class="corpo">${html}<div class="linha">${ultima && a.antes && a.estado !== 'testando' && leitura === 'ligada' && a.modelo === (maquina.modelo || '') ? '<button data-retestar>Testar de novo</button>' : ''}<button data-xalt>Excluir registro</button></div></div></details>`;
   }
   function pintarAlteracoes() {
     const a = emTeste(), ps = a ? [] : percebidas(), off = leitura !== 'ligada'; let h;
@@ -949,12 +969,95 @@
     const r = await enviar('/api/leitura', '{"ligar":true}');
     if (r.confirmar && confirm('O Mapa Wi-Fi antigo parece estar aberto neste computador (porta 8765).\n\nDuas leituras ao mesmo tempo atrapalham a medição das duas. Iniciar mesmo assim?')) await enviar('/api/leitura', '{"ligar":true,"confirmado":true}');
   }));
-  $('#exportar').addEventListener('click', () => {
-    const l = localDe(andarId), nome = `${l.nome} - ${l.andares.find(a => a.id === andarId).nome}`.replace(/[\\/:*?"<>|]/g, '_');
-    const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(P)], { type: 'application/json' }));
-    a.href = u; a.download = `${nome} ${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+  $('#exportar').addEventListener('click', () => baixar([JSON.stringify(P)], 'application/json', `${nomeAndar().join(' - ')} ${new Date().toISOString().slice(0, 10)}.json`));
+  const nomeAndar = () => { const l = localDe(andarId); return [l.nome, l.andares.find(a => a.id === andarId).nome]; };
+  function baixar(partes, tipo, nome) {
+    const a = document.createElement('a'), u = URL.createObjectURL(partes instanceof Blob ? partes : new Blob(partes, { type: tipo }));
+    a.href = u; a.download = nome.replace(/[\\/:*?"<>|]/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+  }
+  // ---------- relatorio ----------
+  // Tudo aqui usa so medicao de verdade: a simulacao de potencia fica de fora.
+  function semSimular(f) { const s = P.simular; P.simular = {}; try { return f(); } finally { P.simular = s; } }
+  const LEGENDA = cam => `<div class="leg">${(cam === 'folga' ? FAIXAS.folga : FAIXAS.sinal).map(f => `<span><i style="background:var(${f[1]})"></i>${f[2]}</span>`).join('')}</div>`;
+  const figura = (cam, pontos, titulo, larg) => `<figure>${titulo ? `<figcaption>${esc(titulo)}</figcaption>` : ''}<img alt="${esc(titulo || 'Mapa do andar')}" src="${fotoDoMapa(cam, pontos, larg).toDataURL('image/jpeg', .9)}"></figure>`;
+  // Orientacoes que so fazem sentido com o aplicativo aberto.
+  const semTela = t => t.replace(/ Use "Simular"[^.]*\./, '').replace('(veja o plano de canais abaixo)', '(veja as pendências)').replace('conforme o plano abaixo', 'conforme as pendências');
+  const melhorDe = (p, b) => D.melhor(p.radios, b);
+
+  function pendencias(ps, diag) {
+    const l = [], por = (t, d) => l.push(`<li><b>${esc(t)}</b>${d ? ' ' + esc(d) : ''}</li>`), lista = v => v.slice(0, 12).join(', ') + (v.length > 12 ? ` e mais ${v.length - 12}` : '');
+    for (const a of diag.achados) if (a.nivel === 'critico' || a.nivel === 'serio') por(`${a.titulo}.`, semTela(a.acao));
+    const velhos = ps.filter(p => p.antigo); if (velhos.length) por(`Medir de novo ${velhos.length} ponto(s) desatualizado(s):`, lista(velhos.map(comSala)) + '.');
+    const semPonto = P.salas.filter(s => !ps.some(p => !p.antigo && D.dentro(p, s.pts))); if (semPonto.length) por(`Medir ${semPonto.length} sala(s) sem ponto atual:`, lista(semPonto.map(s => s.nome)) + '.');
+    P.alteracoes.forEach((a, i) => { if (i !== P.alteracoes.length - 1) return; const r = a.antes && a.depois ? C.comparar(a.antes, a.depois, a) : null; if (!r || r.id === 'inconclusivo') por(`Confirmar o efeito da última alteração (${tituloAlt(a)}).`, r ? r.acao : 'Ela não tem comparação de antes e depois neste lugar.'); else if (r.id === 'piorou') por(`A última alteração piorou a rede (${tituloAlt(a)}).`, r.acao); });
+    const pl = diag.plano.filter(x => x.sugerido !== x.atual); if (pl.length) por('Avaliar a troca de canal:', pl.map(x => `${nomeRadio(x.id)} do ${x.atual} para o ${x.sugerido}`).join('; ') + '.');
+    const mudas = P.antenas.filter(a => !a.radios.length); if (mudas.length) por('Identificar os rádios de:', lista(mudas.map(a => a.nome)) + '.');
+    return l;
+  }
+  function montarRelatorio({ autor, obs, partes }) {
+    const ps = locais(), atuais = ps.filter(p => !p.antigo), diag = diagnostico(false), [local, andar] = nomeAndar(), agora = new Date(Math.max(relogio, 0) || Date.now()), tem = k => partes.includes(k);
+    const bons = atuais.filter(p => { const m = melhorDe(p, '5'); return m && m.rssi >= D.L.bom; }).length, conflito = atuais.filter(p => { const f = D.folgaCanal(p.radios); return f != null && f < 10; }).length, ts = atuais.map(p => p.t);
+    const aparelhos = [...new Set(atuais.map(p => p.maquina ? `${p.maquina.fabricante || ''} ${p.maquina.modelo || ''}`.trim() : '').filter(Boolean))];
+    // "Falta medir com outra marca" e convite para quem mede, nao conclusao sobre o andar.
+    const achados = diag.achados.filter(a => !(a.tema === 'cliente' && a.nivel === 'info') && a.tema !== 'antigos');
+    let h = `<h1>Relatório de Wi-Fi</h1><p class="sub">${esc(local)} · ${esc(andar)}</p><p class="sub">${agora.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}${autor ? ` · ${esc(autor)}` : ''}</p>`;
+    h += `<div class="resumo"><b>${esc(diag.veredito.titulo)}</b><p>${esc(diag.veredito.texto)}</p></div><div class="numeros"><div><b>${atuais.length}</b><span>pontos atuais</span></div>${atuais.length ? `<div><b>${Math.round(bons / atuais.length * 100)}%</b><span>com bom sinal em 5 GHz</span></div><div><b>${conflito}</b><span>com conflito de canal</span></div>` : ''}<div><b>${ps.length - atuais.length}</b><span>pontos desatualizados</span></div><div><b>${P.antenas.length}</b><span>antenas no mapa</span></div></div>`;
+    if (ts.length) h += `<p class="sub">Medições de ${data(Math.min(...ts))} a ${data(Math.max(...ts))}${aparelhos.length ? `, com ${esc(aparelhos.join(' e '))}` : ''}.</p>`;
+    if (obs) h += `<h2>Observações</h2><p class="obs">${esc(obs)}</p>`;
+    h += `<h2>Cobertura em 5 GHz</h2>${figura('5', ps)}${LEGENDA('5')}`;
+    if (tem('m24')) h += `<h2>Cobertura em 2.4 GHz</h2>${figura('2.4', ps)}${LEGENDA('2.4')}`;
+    if (tem('folga')) h += `<h2>Conflito de canal</h2><p class="sub">Folga entre a melhor antena e a mais forte que disputa o mesmo canal com ela.</p>${figura('folga', ps)}${LEGENDA('folga')}`;
+    const pend = pendencias(ps, diag);
+    h += `<h2>Pendências</h2>${pend.length ? `<ul>${pend.join('')}</ul>` : '<p>Nenhuma pendência.</p>'}`;
+    if (achados.length) h += `<h2>Diagnóstico</h2>` + achados.map(a => `<div class="item"><span class="nivel ${a.nivel}"><i></i>${NIVEL[a.nivel]}</span><h3>${esc(a.titulo)}</h3><p>${esc(a.evidencia)}</p><p><b>O que fazer:</b> ${esc(semTela(a.acao))}</p></div>`).join('');
+    if (tem('alteracoes') && P.alteracoes.length) h += '<h2>Alterações na rede</h2>' + P.alteracoes.map((a, i) => { const x = corpoAlteracao(a, i); return `<h3>${esc(tituloAlt(a))}</h3><p><span class="nivel ${x.nivel}"><i></i>${esc(x.nome)}</span> <small>${data(a.t)}</small></p>${x.html}${antesDepois(x.lugares)}`; }).reverse().join('');
+    if (P.antenas.length) {
+      const est = D.estadoRadios(P.pontos, P.radiosVistos);
+      h += `<h2>Antenas</h2><table><thead><tr><th>Antena</th><th>Sala</th><th>Rádio</th><th>Canal</th><th>Potência</th></tr></thead><tbody>${P.antenas.map(a => (a.radios.length ? a.radios : [null]).map((id, i) => `<tr><td>${i ? '' : esc(a.nome)}</td><td>${i ? '' : esc((salaDe(a) || {}).nome || '–')}</td><td>${id ? id.split('|')[1] + ' GHz' : 'não identificado'}</td><td>${id && est[id] ? est[id].canal : '–'}</td><td>${id && est[id] && est[id].tx != null ? est[id].tx + ' dBm' : '–'}</td></tr>`).join('')).join('')}</tbody></table>`;
+    }
+    if (tem('pontos') && ps.length) h += `<h2>Pontos medidos</h2><table><thead><tr><th>Ponto</th><th>Sala</th><th>5 GHz</th><th>2.4 GHz</th><th>Folga no canal</th><th>Medido em</th></tr></thead><tbody>${[...ps].sort((a, b) => (salaDe(a) || { nome: '~' }).nome.localeCompare((salaDe(b) || { nome: '~' }).nome, 'pt-BR', { numeric: true }) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true })).map(p => { const v = b => { const m = melhorDe(p, b); return m ? dbm(m.rssi) : 'sem sinal'; }, f = D.folgaCanal(p.radios); return `<tr><td>${esc(p.nome)}</td><td>${esc((salaDe(p) || {}).nome || '–')}</td><td class="num">${v('5')}</td><td class="num">${v('2.4')}</td><td class="num">${f == null ? '–' : f >= 40 ? 'livre' : Math.round(f) + ' dB'}</td><td>${data(p.t)}${p.antigo ? `<small>Desatualizado: ${esc(p.antigo)}</small>` : ''}</td></tr>`; }).join('')}</tbody></table>`;
+    return h + `<p class="rodape">Como ler: no mapa, os números são medições; as cores entre eles são estimativa. Pontos vazados estão desatualizados. Bom sinal é -67 dBm ou mais forte. O sinal varia com o aparelho, a hora e as pessoas no ambiente.</p>`;
+  }
+  // Dois mapas so com os lugares medidos antes e depois da alteracao: assim a comparacao e justa.
+  function antesDepois(lg) {
+    if (lg.length < 3) return '';
+    const marcar = p => ({ ...p, radios: preparar(p.radios), antigo: null });
+    return `<div class="par">${figura('5', lg.map(x => marcar(x.pontoAntes)), 'Antes, 5 GHz', 620)}${figura('5', lg.map(x => marcar(x.ponto)), 'Depois, 5 GHz', 620)}</div>`;
+  }
+  $('#imprimir').addEventListener('click', () => {
+    const v = locais().filter(p => p.antigo).length;
+    $('#relAviso').textContent = !P.pontos.length ? 'Este andar ainda não tem pontos medidos: o relatório vai sair só com a planta e as antenas.' : `${v ? `${v} ponto(s) estão desatualizados e aparecem como pendência. ` : ''}${Object.values(P.simular).some(Boolean) ? 'A simulação de potência não entra no relatório.' : ''}`;
+    $('#dlgRelatorio').showModal();
   });
-  $('#imprimir').addEventListener('click', () => print());
+  $('#relPdf').addEventListener('click', async () => {
+    const b = $('#relPdf'), el = $('#relatorio'), titulo = document.title; b.disabled = true;
+    try {
+      el.innerHTML = semSimular(() => montarRelatorio({ autor: $('#relAutor').value.trim(), obs: $('#relObs').value.trim(), partes: [...document.querySelectorAll('#relPartes input:checked')].map(i => i.value) }));
+      await Promise.all([...el.querySelectorAll('img')].map(i => i.decode().catch(() => { })));
+      $('#dlgRelatorio').close();
+      const limpar = () => { document.body.classList.remove('relatorio'); document.documentElement.classList.remove('claro'); document.title = titulo; el.hidden = true; el.innerHTML = ''; pintarTudo(); };
+      addEventListener('afterprint', limpar, { once: true });
+      el.hidden = false; document.body.classList.add('relatorio'); document.documentElement.classList.add('claro');
+      document.title = `Relatório Wi-Fi - ${nomeAndar().join(' - ')} ${new Date().toLocaleDateString('sv')}`.replace(/[\\/:*?"<>|]/g, '_'); // vira o nome do PDF
+      print();
+    } catch (x) { console.error(x); alert('Não consegui montar o relatório: ' + x.message); }
+    b.disabled = false;
+  });
+  const hoje = () => new Date().toLocaleDateString('sv');
+  $('#relPng').addEventListener('click', () => {
+    const c = semSimular(() => fotoDoMapa(camada, locais(), 1400)), cam = $('#camada').selectedOptions[0].textContent;
+    c.toBlob(b => baixar(b, 'image/png', `Mapa ${nomeAndar().join(' - ')} - ${cam} ${hoje()}.png`), 'image/png');
+  });
+  $('#relCsv').addEventListener('click', () => {
+    // Formato que o Excel em portugues abre direto: ponto e virgula, virgula decimal, UTF-8 com BOM.
+    const cel = v => { let s = v == null ? '' : typeof v === 'number' ? String(v).replace('.', ',') : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }; // texto nao vira formula
+    semSimular(() => {
+      const rs = P.antenas.flatMap(a => a.radios), ps = locais(), arred = v => v == null ? null : Math.round(v * 100) / 100;
+      const linhas = [['Ponto', 'Sala', 'X (m)', 'Y (m)', 'Medido em', 'Situação', 'Motivo', 'Notebook', 'Melhor antena 5 GHz', 'Sinal 5 GHz (dBm)', 'Canal 5 GHz', 'Melhor antena 2.4 GHz', 'Sinal 2.4 GHz (dBm)', 'Canal 2.4 GHz', 'Folga no canal (dB)', ...rs.map(id => `${nomeRadio(id)} (dBm)`)]];
+      for (const p of ps) { const a = melhorDe(p, '5'), b = melhorDe(p, '2.4'), f = D.folgaCanal(p.radios); linhas.push([p.nome, (salaDe(p) || {}).nome, arred(p.x), arred(p.y), new Date(p.t).toLocaleString('pt-BR').replace(',', ''), p.antigo ? 'Desatualizado' : 'Atual', p.antigo, p.maquina ? `${p.maquina.fabricante || ''} ${p.maquina.modelo || ''}`.trim() : '', a && nomeRadio(a.id), a && arred(a.rssi), a && a.canal, b && nomeRadio(b.id), b && arred(b.rssi), b && b.canal, f == null ? null : f >= 40 ? 'livre' : arred(f), ...rs.map(id => { const r = p.radios.find(x => x.id === id); return r ? arred(r.rssi) : null; })]); }
+      baixar(['\ufeff' + linhas.map(l => l.map(cel).join(';')).join('\r\n') + '\r\n'], 'text/csv;charset=utf-8', `Pontos ${nomeAndar().join(' - ')} ${hoje()}.csv`);
+    });
+  });
   $('#bvNovo').addEventListener('click', () => abrirNovo(null)); $('#bvImportar').addEventListener('click', () => $('#arqProjeto').click());
   addEventListener('resize', pintarTudo);
 

@@ -21,7 +21,7 @@
     <a id="sairDemo" href="/" hidden>Sair da demonstração</a>
     <button id="exportar">Exportar</button>
     <button id="importar">Importar</button>
-    <button id="imprimir">Imprimir relatório</button>
+    <button id="imprimir">Relatório</button>
     <input type="file" id="arqProjeto" accept=".json" hidden>
   </nav>
 </header>
@@ -196,6 +196,29 @@
   </form>
 </dialog>
 
+<dialog id="dlgRelatorio">
+  <form method="dialog">
+    <h2>Relatório do andar</h2>
+    <p id="relAviso" class="nota"></p>
+    <label class="campo">Elaborado por (opcional) <input id="relAutor" maxlength="80" autocomplete="off"></label>
+    <label class="campo">Observações (opcional) <textarea id="relObs" rows="3" maxlength="2000"></textarea></label>
+    <div class="campo" id="relPartes">
+      <label><input type="checkbox" value="m24" checked> Mapa do 2.4 GHz</label>
+      <label><input type="checkbox" value="folga" checked> Mapa de conflito de canal</label>
+      <label><input type="checkbox" value="alteracoes" checked> Alterações, com antes e depois</label>
+      <label><input type="checkbox" value="pontos" checked> Lista de todos os pontos</label>
+    </div>
+    <p class="nota">Na janela de impressão, escolha "Salvar como PDF" no lugar da impressora.</p>
+    <menu>
+      <button type="button" id="relPng">Mapa em PNG</button>
+      <button type="button" id="relCsv">Pontos em CSV</button>
+      <span class="cresce"></span>
+      <button value="cancelar">Cancelar</button>
+      <button type="button" id="relPdf" class="forte">Gerar PDF</button>
+    </menu>
+  </form>
+</dialog>
+
 <dialog id="dlgAlteracao">
   <form method="dialog">
     <h2>O que você alterou?</h2>
@@ -257,6 +280,8 @@
     <menu><span class="cresce"></span><button value="ok" class="forte">Fechar</button></menu>
   </form>
 </dialog>
+
+<article id="relatorio" hidden></article>
 
 <script src="diagnostico.js"></script>
 <script src="comparacao.js"></script>

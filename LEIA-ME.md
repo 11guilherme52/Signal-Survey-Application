@@ -1,8 +1,8 @@
-# Mapa Wi-Fi para desktop: etapas 1 a 4
+# Mapa Wi-Fi para desktop: etapas 1 a 4 e 6
 
 ## Situação em 23/12/2026
 
-Etapas 2 (Quadro), 3 (Alterações) e 4 (Planta) programadas e testadas no navegador, com rede simulada e plantas inventadas (`testes/quadro.py`, `testes/alteracoes.py` e `testes/planta.py`). Falta conferir dentro do `MapaWifi.exe`, que segue parado no bloqueio do antivírus, importar a planta real da faculdade e repetir um ajuste real da rede.
+Etapas 2 (Quadro), 3 (Alterações), 4 (Planta) e 6 (Relatório) programadas e testadas no navegador, com rede simulada e plantas inventadas (`testes/quadro.py`, `testes/alteracoes.py`, `testes/planta.py` e `testes/relatorio.py`). O código C# atual compila, e a gravação e as rotas reais foram exercitadas com a tela, fora do Windows. A janela, a placa de Wi-Fi e o instalador seguem sem teste: o roteiro está em `TESTE-LOCAL.md`. Falta conferir dentro do `MapaWifi.exe`, que segue parado no bloqueio do antivírus, importar a planta real da faculdade e repetir um ajuste real da rede.
 
 A tabela abaixo é da etapa 1, sem mudança desde 16/12.
 
@@ -61,8 +61,17 @@ Próximo passo: o TI confirmar o bloqueio e autorizar o programa. Não recompila
 - **pdf.js:** `web/pdf.js` e `web/pdf.worker.js` são o pdfjs-dist 4.10.38 (build legacy, `.min.mjs`) sem alteração. Roda sem Worker e sem `eval`, para caber na política de segurança da janela. Aumenta o programa em cerca de 1,8 MB.
 - Validada só com plantas inventadas. A primeira planta real deve pedir ajustes nos limites de `planta.js`.
 
+## Relatório (etapa 6)
+
+- **PDF:** botão "Relatório". Sai pela janela de impressão, em "Salvar como PDF". Traz conclusão, mapas de calor, pendências, diagnóstico, alterações com antes e depois, antenas e pontos.
+- Usa só o que foi medido no mapa: nem a leitura ao vivo nem a simulação de potência entram. Sempre em tema claro.
+- **Pendências:** problemas sérios, pontos desatualizados, salas sem ponto atual, última alteração sem conclusão, troca de canal sugerida e antenas sem rádio.
+- **PNG:** o mapa da camada escolhida, com o andar inteiro. **CSV:** todos os pontos, no formato do Excel em português.
+- "Elaborado por" e observações não são gravados.
+
 ## Testes
 
+- `python testes/relatorio.py [pasta]` testa o relatório e salva o PDF, o PNG e o CSV (precisa também do `pdftotext`).
 - `python testes/planta.py [pasta de capturas]` testa a importação (precisa também de `pip install ezdxf reportlab pillow shapely`). `python testes/plantas_exemplo.py PASTA` só gera as plantas de exemplo.
 - `python testes/alteracoes.py [pasta de capturas]` testa as Alterações com o relógio acelerado (cerca de 5 minutos).
 - `python testes/quadro.py [pasta de capturas]` testa o Quadro na tela real (precisa de `pip install playwright` e `playwright install chromium`).

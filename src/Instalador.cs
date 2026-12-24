@@ -92,7 +92,7 @@ namespace MapaWifi
                 k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", pasta);
                 k.SetValue("UninstallString", "\"" + remover + "\" /desinstalar");
                 k.SetValue("QuietUninstallString", "\"" + remover + "\" /desinstalar /silencioso");
-                k.SetValue("EstimatedSize", 2600, RegistryValueKind.DWord);
+                k.SetValue("EstimatedSize", 4600, RegistryValueKind.DWord);
                 k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
         }

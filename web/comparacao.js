@@ -132,7 +132,7 @@
       usados.add(a);
       const s = p => { const m = D.melhor(p.radios, '5'); return m ? m.rssi : -95; }, x = s(a), y = s(d), fa = D.folgaCanal(a.radios), fd = D.folgaCanal(d.radios);
       const es = Math.abs(y - x) >= 4 && Math.min(x, y) < D.L.bom ? Math.sign(y - x) : 0, ef = fa != null && fd != null && Math.abs(fd - fa) >= 5 && Math.min(fa, fd) < 20 ? Math.sign(fd - fa) : 0;
-      l.push({ ponto: d, antes: x, depois: y, folgaAntes: fa, folgaDepois: fd, efeito: es && ef && es !== ef ? 0 : es || ef });
+      l.push({ ponto: d, pontoAntes: a, antes: x, depois: y, folgaAntes: fa, folgaDepois: fd, efeito: es && ef && es !== ef ? 0 : es || ef });
     }
     return l;
   }

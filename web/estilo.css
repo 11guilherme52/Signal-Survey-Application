@@ -162,3 +162,28 @@ dialog.grande { width: min(1240px, calc(100vw - 32px)); max-width: none; }
 .lista label { display: flex; align-items: center; gap: 8px; padding: 3px 0; } .lista b { min-width: 20px; } .lista input:not([type]) { flex: 1; min-width: 0; } .lista small { color: var(--texto2); white-space: nowrap; }
 .alerta { color: var(--critico); font-size: 13px; margin: 4px 0 8px; } @media (prefers-color-scheme: dark) { .alerta { color: #ff9b9b; } }
 #plMedir[aria-pressed=true] { background: var(--acao); color: var(--acaoTexto); }
+
+/* Relatorio: sempre em tema claro, uma pagina A4 atras da outra. O resto da tela nao e impresso. */
+:root.claro {
+  color-scheme: light;
+  --fundo: #ffffff; --sup: #ffffff; --texto: #191919; --texto2: #50565a; --linha: #d9dee1; --grade: #e9edef; --acao: #175c69; --acaoTexto: #ffffff;
+  --s1: #257de0; --s2: #f47230; --parede: #3b4348; --efBom: #08761a;
+}
+.claro .ef-1, .claro .alerta { color: #b3261e; }
+textarea { font: inherit; font-size: 14px; display: block; width: 100%; margin-top: 4px; color: var(--texto); background: var(--sup); border: 1px solid var(--linha); border-radius: 6px; padding: 6px 12px; resize: vertical; }
+#relPartes label { display: block; padding: 2px 0; } #relPartes input { display: inline-block; width: auto; margin: 0 6px 0 0; }
+@page { size: A4; margin: 15mm 14mm 16mm; @bottom-right { content: counter(page) " / " counter(pages); font: 9pt "Segoe UI", sans-serif; color: #50565a; } }
+@media print {
+  body.relatorio { padding: 0; font-size: 10.5pt; }
+  body.relatorio > :not(#relatorio) { display: none !important; }
+  body.relatorio > #relatorio { display: block !important; }
+}
+#relatorio h1 { font-size: 20pt; } #relatorio h2 { font-size: 14pt; margin: 20pt 0 6pt; break-after: avoid; } #relatorio h3 { font-size: 11.5pt; margin: 12pt 0 3pt; break-after: avoid; }
+#relatorio .sub { color: var(--texto2); margin: 2pt 0 0; } #relatorio .resumo { border: 1px solid var(--linha); border-left: 4px solid var(--acao); border-radius: 4px; padding: 9pt 12pt; margin: 12pt 0; break-inside: avoid; }
+#relatorio .resumo b { font-size: 13pt; } #relatorio .numeros { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6pt 10pt; margin: 8pt 0; } #relatorio .numeros b { display: block; font-size: 15pt; line-height: 1.2; } #relatorio .numeros span { color: var(--texto2); font-size: 9pt; }
+#relatorio figure { margin: 6pt 0 12pt; break-inside: avoid; } #relatorio figure img { display: block; max-width: 100%; max-height: 165mm; margin: 0 auto; border: 1px solid var(--linha); }
+#relatorio .par { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; } #relatorio .par figcaption { font-weight: 600; font-size: 9.5pt; }
+#relatorio .leg { display: flex; flex-wrap: wrap; gap: 2pt 12pt; font-size: 8.5pt; color: var(--texto2); margin-top: 4pt; } #relatorio .leg i { display: inline-block; width: 8pt; height: 8pt; border-radius: 2px; margin-right: 4pt; }
+#relatorio table { font-size: 9pt; margin: 4pt 0 8pt; } #relatorio thead { display: table-header-group; } #relatorio td, #relatorio th { padding: 3pt 8pt 3pt 0; } #relatorio tr { break-inside: avoid; } #relatorio td small { font-size: 8pt; }
+#relatorio .item { break-inside: avoid; border-bottom: 1px solid var(--linha); padding: 5pt 0; } #relatorio .item p { margin: 2pt 0; } #relatorio .item h3 { margin-top: 1pt; } #relatorio ul { margin: 4pt 0; padding-left: 14pt; } #relatorio li { margin: 2pt 0; }
+#relatorio .obs { white-space: pre-line; } #relatorio .rodape { font-size: 8.5pt; color: var(--texto2); margin-top: 16pt; border-top: 1px solid var(--linha); padding-top: 6pt; break-inside: avoid; }
